@@ -1,14 +1,14 @@
--- Toiletten der Schule: je Jungs und Maedchen.
--- Annahme: Umkleide 1 und 2 gibt es ebenfalls je Jungs/Maedchen. Bei Bedarf per neuer Migration anpassen.
+-- Toiletten der Schule, je Jungs und Mädchen.
+-- qr_key ist zufällig; im Admin-Bereich lassen sich QR-Codes drucken und Schlüssel erneuern.
 
-INSERT INTO toilets (slug, name, location, gender) VALUES
-  ('altbau-jungs',        'Altbau Jungs',                  'Altbau',              'jungs'),
-  ('altbau-maedchen',     'Altbau Mädchen',                'Altbau',              'maedchen'),
-  ('neubau-eg-jungs',     'Neubau EG Jungs',               'Neubau EG',           'jungs'),
-  ('neubau-eg-maedchen',  'Neubau EG Mädchen',             'Neubau EG',           'maedchen'),
-  ('neubau-2og-jungs',    'Neubau 2. OG (Physik) Jungs',   'Neubau 2. OG',        'jungs'),
-  ('neubau-2og-maedchen', 'Neubau 2. OG (Physik) Mädchen', 'Neubau 2. OG',        'maedchen'),
-  ('umkleide-1-jungs',    'Neubau Umkleide 1 Jungs',       'Neubau Umkleide 1',   'jungs'),
-  ('umkleide-1-maedchen', 'Neubau Umkleide 1 Mädchen',     'Neubau Umkleide 1',   'maedchen'),
-  ('umkleide-2-jungs',    'Neubau Umkleide 2 Jungs',       'Neubau Umkleide 2',   'jungs'),
-  ('umkleide-2-maedchen', 'Neubau Umkleide 2 Mädchen',     'Neubau Umkleide 2',   'maedchen');
+INSERT INTO toilets (slug, name, area, gender, sort, qr_key) VALUES
+  ('altbau-jungs',        'Altbau Jungs',            'Altbau',                'jungs',    10, lower(hex(randomblob(12)))),
+  ('altbau-maedchen',     'Altbau Mädchen',          'Altbau',                'maedchen', 11, lower(hex(randomblob(12)))),
+  ('neubau-eg-jungs',     'Neubau EG Jungs',         'Neubau Erdgeschoss',    'jungs',    20, lower(hex(randomblob(12)))),
+  ('neubau-eg-maedchen',  'Neubau EG Mädchen',       'Neubau Erdgeschoss',    'maedchen', 21, lower(hex(randomblob(12)))),
+  ('neubau-2og-jungs',    'Physik (2. OG) Jungs',    'Neubau 2. OG (Physik)', 'jungs',    30, lower(hex(randomblob(12)))),
+  ('neubau-2og-maedchen', 'Physik (2. OG) Mädchen',  'Neubau 2. OG (Physik)', 'maedchen', 31, lower(hex(randomblob(12)))),
+  ('umkleide-1-jungs',    'Umkleide 1 Jungs',        'Neubau Umkleiden',      'jungs',    40, lower(hex(randomblob(12)))),
+  ('umkleide-1-maedchen', 'Umkleide 1 Mädchen',      'Neubau Umkleiden',      'maedchen', 41, lower(hex(randomblob(12)))),
+  ('umkleide-2-jungs',    'Umkleide 2 Jungs',        'Neubau Umkleiden',      'jungs',    42, lower(hex(randomblob(12)))),
+  ('umkleide-2-maedchen', 'Umkleide 2 Mädchen',      'Neubau Umkleiden',      'maedchen', 43, lower(hex(randomblob(12))));

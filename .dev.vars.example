@@ -1,8 +1,16 @@
-# Kopieren nach .dev.vars (wird nicht committed). In Produktion: `wrangler secret put <NAME>`.
+# Nach .dev.vars kopieren (wird nicht committed). In Produktion: npx wrangler secret put <NAME>
 
-# Geheimer Zufallswert zum Hashen von Nextcloud-ID und Handynummer (HMAC). Nie aendern, sonst passen alte Hashes nicht mehr.
-HASH_PEPPER=bitte-lange-zufallszeichenfolge
+# Pflicht: geheimer Zufallswert für alle Hashes. Nach dem Start NIE mehr ändern.
+HASH_PEPPER=bitte-durch-langen-zufallswert-ersetzen
 
-# Spaeter: WhatsApp Cloud API
-# WHATSAPP_VERIFY_TOKEN=
-# WHATSAPP_APP_SECRET=
+# Kommagetrennte Nextcloud-Benutzer-IDs mit Admin-Rechten
+ADMIN_NC_IDS=
+
+# Optional: Claude prüft Fotos automatisch. Ohne Schlüssel prüfen Admins bzw. Mitschüler.
+ANTHROPIC_API_KEY=
+
+# Optional: WhatsApp Cloud API (Meta). Ohne diese Werte läuft die Anmeldung nur über Nextcloud.
+WHATSAPP_VERIFY_TOKEN=
+WHATSAPP_APP_SECRET=
+WHATSAPP_ACCESS_TOKEN=
+WHATSAPP_PHONE_NUMBER_ID=

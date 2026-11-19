@@ -1,0 +1,20 @@
+{
+  "name": "Blitzblank",
+  "short_name": "Blitzblank",
+  "description": "Welche Schultoilette ist offen und sauber? Melden, putzen, Punkte sammeln.",
+  "lang": "de",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#eef3f2",
+  "theme_color": "#14262b",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Problem melden", "url": "/melden", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Saubermachen", "url": "/putzen", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
+  ]
+}
