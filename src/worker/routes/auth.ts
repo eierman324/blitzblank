@@ -17,7 +17,7 @@ import { minutesAgo, minutesFromNow, nowIso } from '../lib/time';
 import type { Ctx, Router } from '../router';
 import { NextcloudError, pollFlow, startFlow } from '../auth/nextcloud';
 import { createSession, destroySession } from '../auth/session';
-import { extractCode, parseMessages, sendReply, verifySignature, waMeLink } from '../auth/whatsapp';
+import { codeOutcome, extractCode, parseMessages, REPLIES, sendReply, verifySignature, waMeLink } from '../auth/whatsapp';
 
 const FLOW_COOKIE = '__Host-bb_flow';
 /** So lange gilt ein Ablauf – genauso lange wie der Nextcloud-Poll-Token. */
@@ -215,23 +215,21 @@ async function webhookReceive(ctx: Ctx): Promise<Response> {
   for (const msg of parseMessages(payload)) {
     const code = extractCode(msg.text);
     if (!code) {
-      ctx.exec.waitUntil(sendReply(env, msg.from, 'Hi! Schick mir bitte nur den Code von der Blitzblank-Seite, dann geht es dort automatisch weiter.'));
+      ctx.exec.waitUntil(sendReply(env, msg.from, REPLIES.kein_code!));
       continue;
     }
     const phoneHash = await hmacHex(env.HASH_PEPPER, `phone:${msg.from}`);
-    const result = await env.DB.prepare('UPDATE auth_flows SET phone_hash = ? WHERE code = ? AND phone_hash IS NULL AND expires_at > ?')
-      .bind(phoneHash, code, nowIso())
-      .run();
-    const ok = (result.meta.changes ?? 0) > 0;
-    ctx.exec.waitUntil(
-      sendReply(
-        env,
-        msg.from,
-        ok
-          ? '✅ Code bestätigt! Geh zurück zu Blitzblank, es geht dort automatisch weiter.\n\nWarst du das nicht? Dann ignoriere diese Nachricht.'
-          : 'Dieser Code ist unbekannt oder abgelaufen. Starte die Anmeldung auf der Blitzblank-Seite bitte neu.',
-      ),
-    );
+    const flow = await env.DB.prepare('SELECT id, phone_hash FROM auth_flows WHERE code = ? AND expires_at > ?')
+      .bind(code, nowIso())
+      .first<{ id: string; phone_hash: string | null }>();
+    let outcome = codeOutcome(flow, phoneHash);
+    if (outcome === 'verknuepft') {
+      // Bedingtes Update gegen gleichzeitige Zustellungen
+      const res = await env.DB.prepare('UPDATE auth_flows SET phone_hash = ? WHERE id = ? AND phone_hash IS NULL').bind(phoneHash, flow!.id).run();
+      if ((res.meta.changes ?? 0) === 0) outcome = 'wiederholung';
+    }
+    const reply = REPLIES[outcome];
+    if (reply) ctx.exec.waitUntil(sendReply(env, msg.from, reply));
   }
   // Meta erwartet schnell eine 200, sonst wird erneut zugestellt
   return new Response('ok');

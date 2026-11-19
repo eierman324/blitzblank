@@ -51,15 +51,42 @@ export function waMeLink(number: string, code: string): string {
   return `https://wa.me/${number.replace(/\D/g, '')}?text=${encodeURIComponent(`Blitzblank-Code: ${code}`)}`;
 }
 
+export type CodeOutcome = 'verknuepft' | 'wiederholung' | 'andere_nummer' | 'unbekannt';
+
+/**
+ * Was eine eingehende Code-Nachricht bewirkt. Meta stellt Webhooks bei Fehlern bis zu 7 Tage
+ * erneut zu – eine wiederholte Zustellung derselben Nachricht muss still bleiben.
+ */
+export function codeOutcome(flow: { phone_hash: string | null } | null, phoneHash: string): CodeOutcome {
+  if (!flow) return 'unbekannt';
+  if (flow.phone_hash === phoneHash) return 'wiederholung';
+  if (flow.phone_hash) return 'andere_nummer';
+  return 'verknuepft';
+}
+
+export const REPLIES: Record<CodeOutcome | 'kein_code', string | null> = {
+  verknuepft: '✅ Code bestätigt! Geh zurück zu Blitzblank, es geht dort automatisch weiter.\n\nWarst du das nicht? Dann ignoriere diese Nachricht.',
+  wiederholung: null,
+  andere_nummer: 'Dieser Code wurde schon von einer anderen Nummer geschickt. Starte die Anmeldung auf der Blitzblank-Seite bitte neu.',
+  unbekannt: 'Dieser Code ist unbekannt oder abgelaufen. Starte die Anmeldung auf der Blitzblank-Seite bitte neu.',
+  kein_code: 'Hi! Schick mir bitte nur den Code von der Blitzblank-Seite, dann geht es dort automatisch weiter.',
+};
+
 /** Antwortet per WhatsApp (nur wenn Zugangsdaten hinterlegt sind). Fehler werden geschluckt. */
 export async function sendReply(env: Env, to: string, body: string): Promise<void> {
   if (!env.WHATSAPP_ACCESS_TOKEN || !env.WHATSAPP_PHONE_NUMBER_ID) return;
-  const version = env.WHATSAPP_GRAPH_VERSION || 'v21.0';
+  const version = env.WHATSAPP_GRAPH_VERSION || 'v27.0';
   try {
     const res = await fetch(`https://graph.facebook.com/${version}/${env.WHATSAPP_PHONE_NUMBER_ID}/messages`, {
       method: 'POST',
       headers: { authorization: `Bearer ${env.WHATSAPP_ACCESS_TOKEN}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'text', text: { body } }),
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to: `+${to.replace(/\D/g, '')}`,
+        type: 'text',
+        text: { body },
+      }),
     });
     if (!res.ok) console.warn('whatsapp_reply_failed', res.status);
   } catch {
