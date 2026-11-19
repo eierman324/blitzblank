@@ -20,6 +20,8 @@ export interface Env {
   AI_MODEL: string;
   /** Nach so vielen Tagen werden Fotos gelöscht. */
   PHOTO_RETENTION_DAYS: string;
+  /** "true": Reinigungen mit Vorher-/Nachher-Foto sind möglich. Vorerst aus. */
+  CLEANING_ENABLED: string;
 
   // --- Secrets (wrangler secret put) ---
   /** Geheimer Wert für alle HMACs. Nie ändern, sonst passen gespeicherte Hashes nicht mehr. */

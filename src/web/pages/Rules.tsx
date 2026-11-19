@@ -6,6 +6,7 @@ import { useSession } from '../lib/session';
 export function RulesPage() {
   const { config } = useSession();
   const photoKinds = PHOTO_REQUIRED_KINDS.map((k) => REPORT_KIND_LABELS[k]).join(', ');
+  const cleaning = config?.cleaningEnabled === true;
 
   return (
     <article class="prose">
@@ -34,12 +35,14 @@ export function RulesPage() {
             <th scope="row">Wieder geöffnet melden</th>
             <td>+{POINTS.reopen}</td>
           </tr>
-          <tr>
-            <th scope="row">Saubermachen mit Vorher- und Nachher-Foto</th>
-            <td>
-              +{POINTS.cleaningBase} bis +{POINTS.cleaningBase + POINTS.cleaningBonusMax}
-            </td>
-          </tr>
+          {cleaning ? (
+            <tr>
+              <th scope="row">Saubermachen mit Vorher- und Nachher-Foto</th>
+              <td>
+                +{POINTS.cleaningBase} bis +{POINTS.cleaningBase + POINTS.cleaningBonusMax}
+              </td>
+            </tr>
+          ) : null}
           <tr>
             <th scope="row">Besuch per QR-Code eintragen (mit Bewertung)</th>
             <td>
@@ -52,26 +55,29 @@ export function RulesPage() {
       <h2>Wie geprüft wird</h2>
       <p>
         {config?.aiEnabled
-          ? 'Fotos prüft zuerst eine KI: Ist das ein Sanitärraum, ist das Problem zu sehen, ist bei einer Reinigung wirklich ein Unterschied da? Ist sie sich unsicher, entscheidet ein Mensch.'
-          : 'Meldungen mit Foto werden gültig, sobald zwei Mitschüler sie bestätigen oder ein Admin sie freigibt. Reinigungen gibt ein Admin frei.'}{' '}
+          ? `Fotos prüft zuerst eine KI: Ist das ein Sanitärraum, ist das Problem zu sehen${cleaning ? ', ist bei einer Reinigung wirklich ein Unterschied da' : ''}? Ist sie sich unsicher, entscheidet ein Mensch.`
+          : `Meldungen mit Foto werden gültig, sobald zwei Mitschüler sie bestätigen oder ein Admin sie freigibt.${cleaning ? ' Reinigungen gibt ein Admin frei.' : ''}`}{' '}
         Wer betrügt, verliert die Punkte und kann gesperrt werden.
       </p>
 
       <h2>Grenzen, damit es fair bleibt</h2>
       <ul>
         <li>Punkte für höchstens {LIMITS.reportsPerDay} Meldungen pro Tag.</li>
-        <li>Höchstens {LIMITS.cleaningsPerDay} Reinigungen pro Tag, dieselbe Toilette frühestens nach {LIMITS.cleaningCooldownMinutes / 60} Stunden wieder.</li>
+        {cleaning ? (
+          <li>
+            Höchstens {LIMITS.cleaningsPerDay} Reinigungen pro Tag, dieselbe Toilette frühestens nach {LIMITS.cleaningCooldownMinutes / 60} Stunden wieder.
+          </li>
+        ) : null}
         <li>
           Höchstens {LIMITS.visitsPerDay} Besuche pro Tag, mit mindestens {LIMITS.visitCooldownMinutes} Minuten Abstand.
         </li>
-        <li>Jedes Foto zählt nur einmal. Alte Fotos aus der Galerie funktionieren nicht.</li>
-        <li>Etwas absichtlich dreckig machen, um es danach zu putzen, ist Betrug und Vandalismus.</li>
+        <li>Jedes Foto zählt nur einmal.</li>
+        <li>Falsche Meldungen oder Fotos aus dem Internet sind Betrug und kosten die Punkte.</li>
       </ul>
 
       <h2>Sicherheit geht vor</h2>
       <p>
-        Kot, Erbrochenes, Blut, Scherben und Verstopfungen machst du nicht selbst weg. Melde sie hier und sag dem Hausmeister oder dem Sekretariat Bescheid. Für
-        alles andere: Handschuhe.
+        Kot, Erbrochenes, Blut, Scherben und Verstopfungen fasst du nicht an. Melde sie hier und sag dem Hausmeister oder dem Sekretariat Bescheid.
       </p>
 
       <h2>Rangliste</h2>

@@ -194,7 +194,9 @@ textarea {
   bottom: 0;
   z-index: 30;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  /* So viele Spalten wie Einträge (Putzen kann ausgeschaltet sein) */
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   background: var(--bar);
   padding-bottom: env(safe-area-inset-bottom);
 }
@@ -223,7 +225,7 @@ textarea {
     position: sticky;
     top: 0;
     order: 1;
-    grid-template-columns: repeat(5, 132px);
+    grid-auto-columns: 132px;
     justify-content: center;
     border-top: 1px solid color-mix(in srgb, var(--bar-ink) 12%, transparent);
   }

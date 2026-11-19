@@ -36,6 +36,7 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   cooldown: 'Das geht erst in ein paar Minuten wieder.',
   daily_limit: 'Tageslimit erreicht. Morgen geht es weiter.',
   cleaning_timing: 'Zwischen Vorher- und Nachher-Foto muss mindestens 1 Minute und höchstens 3 Stunden liegen.',
+  feature_disabled: 'Diese Funktion ist gerade ausgeschaltet.',
   internal: 'Da ist etwas schiefgelaufen. Versuch es noch mal.',
 };
 

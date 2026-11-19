@@ -62,13 +62,15 @@ export function ToiletPage({ slug }: { slug: string }) {
 
       <CheckIn slug={slug} qrKey={qrKey} requireQr={config?.requireQr ?? true} loggedIn={Boolean(me)} onDone={afterAction} />
 
-      <section class="actions" aria-label="Aktionen">
+      <section class={`actions${config?.cleaningEnabled ? '' : ' actions--single'}`} aria-label="Aktionen">
         <ButtonLink href={`/melden?t=${slug}`}>
           <IconFlag size={20} /> Problem melden
         </ButtonLink>
-        <ButtonLink href={`/putzen?t=${slug}`} variant="secondary">
-          <IconBroom size={20} /> Saubermachen
-        </ButtonLink>
+        {config?.cleaningEnabled ? (
+          <ButtonLink href={`/putzen?t=${slug}`} variant="secondary">
+            <IconBroom size={20} /> Saubermachen
+          </ButtonLink>
+        ) : null}
       </section>
 
       <StatusSwitch toilet={toilet} loggedIn={Boolean(me)} onDone={afterAction} />

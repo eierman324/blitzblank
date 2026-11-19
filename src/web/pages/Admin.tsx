@@ -19,7 +19,7 @@ const TABS: { id: Tab; label: string }[] = [
 ];
 
 export function AdminPage() {
-  const { me } = useSession();
+  const { me, config } = useSession();
   const { query } = useLocation();
   const tab = (TABS.find((t) => t.id === query.get('tab'))?.id ?? 'pruefen') as Tab;
   const [stats, setStats] = useState<AdminStats | null>(null);
@@ -52,10 +52,12 @@ export function AdminPage() {
             <dt>Meldungen heute</dt>
             <dd>{stats.reportsToday}</dd>
           </div>
-          <div>
-            <dt>Reinigungen (7 Tage)</dt>
-            <dd>{stats.cleaningsWeek}</dd>
-          </div>
+          {config?.cleaningEnabled ? (
+            <div>
+              <dt>Reinigungen (7 Tage)</dt>
+              <dd>{stats.cleaningsWeek}</dd>
+            </div>
+          ) : null}
           <div>
             <dt>Besuche heute</dt>
             <dd>{stats.visitsToday}</dd>

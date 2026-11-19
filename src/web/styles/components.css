@@ -1657,3 +1657,7 @@ fieldset {
   position: absolute;
   left: 0;
 }
+
+.actions--single {
+  grid-template-columns: 1fr;
+}

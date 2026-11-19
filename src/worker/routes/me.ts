@@ -182,6 +182,7 @@ async function config(ctx: Ctx): Promise<Response> {
     requireWhatsapp: flag(env.REQUIRE_WHATSAPP) && whatsappEnabled(env),
     requireQr: flag(env.REQUIRE_QR),
     aiEnabled: aiEnabled(env),
+    cleaningEnabled: flag(env.CLEANING_ENABLED),
     nextcloudHost: new URL(env.NC_BASE_URL).host,
   };
   return json(body);
