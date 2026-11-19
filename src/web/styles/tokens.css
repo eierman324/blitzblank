@@ -1,0 +1,76 @@
+/*
+ * Blitzblank – Gestaltung nach Sanitär-Beschilderung:
+ * Kachelweiß mit Fugen, Petrol-Tinte, Signalfarben wie am Türschloss (frei/besetzt).
+ */
+:root {
+  --tile: #eef3f2;
+  --tile-raised: #f8fbfa;
+  --grout: #d6e0de;
+  /* Fugen im Seitenhintergrund: zurückhaltender als die Fugen zwischen Feldern */
+  --grout-bg: #e1e9e7;
+  /* Kopf- und Navigationsleiste bleiben in beiden Modi dunkel */
+  --bar: #14262b;
+  --bar-ink: #eef3f2;
+  --ink: #14262b;
+  --ink-soft: #4b5e63;
+  --ink-faint: #7d8f93;
+
+  --frei: #1e8a4c;
+  --frei-wash: #dcefe3;
+  --hinweis: #f2b300;
+  --hinweis-wash: #fbefc6;
+  --besetzt: #c62a2a;
+  --besetzt-wash: #f6dcdc;
+  --leit: #0f5e9c;
+  --leit-wash: #dbe8f3;
+
+  --font-sign: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --font-body: 'Barlow', system-ui, sans-serif;
+
+  /* Typo-Skala (Faktor ~1.25) */
+  --t-xs: 0.8rem;
+  --t-sm: 0.9rem;
+  --t-md: 1rem;
+  --t-lg: 1.25rem;
+  --t-xl: 1.56rem;
+  --t-2xl: 1.95rem;
+  --t-3xl: 2.44rem;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  /* Fliesen haben kaum Radius; nur Schlossanzeiger und Schalter sind rund */
+  --radius-tile: 3px;
+  --fuge: 2px;
+  --tile-size: 24px;
+
+  --focus: 0 0 0 3px var(--tile), 0 0 0 6px var(--leit);
+  --nav-height: 64px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --tile: #0f1c20;
+    --tile-raised: #16272c;
+    --grout: #23383e;
+    --grout-bg: #142328;
+    --bar: #081114;
+    --bar-ink: #e4eeec;
+    --ink: #e4eeec;
+    --ink-soft: #a7b9b8;
+    --ink-faint: #74888a;
+    --frei: #3cb371;
+    --frei-wash: #133626;
+    --hinweis: #f2b300;
+    --hinweis-wash: #3a2f0b;
+    --besetzt: #ef5b5b;
+    --besetzt-wash: #3d1717;
+    --leit: #5aa7e6;
+    --leit-wash: #102c44;
+  }
+}

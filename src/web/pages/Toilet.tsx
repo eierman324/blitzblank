@@ -1,0 +1,333 @@
+import { useCallback, useEffect, useState } from 'preact/hooks';
+import type { ActionResult, ReportView, ToiletDetail } from '../../shared/api';
+import { POINTS, REPORT_KIND_LABELS, type VisitRating } from '../../shared/rules';
+import { GenderIcon, IconBroom, IconFlag, IconQr } from '../components/icons';
+import { CONDITION_TEXT, LockIndicator } from '../components/LockIndicator';
+import { PhotoField } from '../components/PhotoField';
+import { Button, ButtonLink, Loading, Notice, ResultPanel } from '../components/ui';
+import { api } from '../lib/api';
+import { errorText } from '../lib/errors';
+import { dateTime, relativeTime } from '../lib/format';
+import { Link, navigate, useLocation } from '../lib/router';
+import { useSession } from '../lib/session';
+
+export function ToiletPage({ slug }: { slug: string }) {
+  const { me, config, refresh } = useSession();
+  const { query } = useLocation();
+  const qrKey = query.get('k');
+  const [toilet, setToilet] = useState<ToiletDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    api.toilet(slug).then(
+      (t) => (setToilet(t), setError(null)),
+      (e) => setError(errorText(e)),
+    );
+  }, [slug]);
+
+  useEffect(() => {
+    setToilet(null);
+    load();
+  }, [load, me?.id]);
+
+  const afterAction = () => {
+    load();
+    void refresh();
+  };
+
+  if (error) return <Notice tone="error">{error}</Notice>;
+  if (!toilet) return <Loading />;
+
+  const openReports = toilet.reports.filter((r) => r.status === 'offen' || r.status === 'pruefung');
+  const closedReports = toilet.reports.filter((r) => r.status !== 'offen' && r.status !== 'pruefung');
+
+  return (
+    <>
+      <header class={`sign sign--${toilet.condition}`}>
+        <span class="sign__pict">
+          <GenderIcon gender={toilet.gender} size={56} />
+        </span>
+        <div class="sign__text">
+          <h1 class="sign__name">{toilet.name}</h1>
+          <p class="sign__area">{toilet.area}</p>
+        </div>
+        <LockIndicator condition={toilet.condition} large />
+      </header>
+      <p class="sign__status">
+        {toilet.condition === 'gemeldet' && toilet.openReports === 0 ? 'Offen, wurde gerade als dreckig bewertet' : CONDITION_TEXT[toilet.condition]}
+        {!toilet.isOpen && toilet.statusNote ? `: ${toilet.statusNote}` : '.'}
+        {toilet.lastCleanedAt ? ` Zuletzt geputzt ${relativeTime(toilet.lastCleanedAt)}.` : ''}
+      </p>
+
+      <CheckIn slug={slug} qrKey={qrKey} requireQr={config?.requireQr ?? true} loggedIn={Boolean(me)} onDone={afterAction} />
+
+      <section class="actions" aria-label="Aktionen">
+        <ButtonLink href={`/melden?t=${slug}`}>
+          <IconFlag size={20} /> Problem melden
+        </ButtonLink>
+        <ButtonLink href={`/putzen?t=${slug}`} variant="secondary">
+          <IconBroom size={20} /> Saubermachen
+        </ButtonLink>
+      </section>
+
+      <StatusSwitch toilet={toilet} loggedIn={Boolean(me)} onDone={afterAction} />
+
+      <section class="block" aria-labelledby="meldungen">
+        <h2 id="meldungen">Offene Meldungen</h2>
+        {openReports.length === 0 ? <p class="muted">Keine. Wenn dir etwas auffällt, melde es.</p> : null}
+        <ul class="reports">
+          {openReports.map((r) => (
+            <ReportItem key={r.id} report={r} loggedIn={Boolean(me)} onDone={afterAction} />
+          ))}
+        </ul>
+        {me === null && openReports.length > 0 ? <p class="muted">Fotos und Notizen siehst du, wenn du angemeldet bist.</p> : null}
+      </section>
+
+      {toilet.cleanings.length > 0 ? (
+        <section class="block" aria-labelledby="reinigungen">
+          <h2 id="reinigungen">Reinigungen</h2>
+          <ul class="cleanings">
+            {toilet.cleanings.map((c) => (
+              <li key={c.id} class="cleaning">
+                {c.beforeUrl && c.afterUrl ? (
+                  <div class="before-after">
+                    <img src={c.beforeUrl} alt="Vorher" loading="lazy" />
+                    <img src={c.afterUrl} alt="Nachher" loading="lazy" />
+                  </div>
+                ) : null}
+                <p>
+                  {c.status === 'bestaetigt' ? `Geputzt${c.by ? ` von ${c.by}` : ''}` : c.status === 'pruefung' ? 'Deine Reinigung wird geprüft' : 'Nicht anerkannt'}{' '}
+                  <span class="muted">{relativeTime(c.createdAt)}</span>
+                  {c.points > 0 ? <span class="tag tag--frei">+{c.points}</span> : null}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {closedReports.length > 0 ? (
+        <details class="block">
+          <summary>Erledigte Meldungen ({closedReports.length})</summary>
+          <ul class="reports reports--closed">
+            {closedReports.map((r) => (
+              <li key={r.id} class="report">
+                <span class="report__kind">{REPORT_KIND_LABELS[r.kind]}</span>{' '}
+                <span class="muted">
+                  {r.status === 'abgelehnt' ? 'nicht anerkannt' : `erledigt ${relativeTime(r.resolvedAt)}`}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+
+      {toilet.statusHistory.length > 0 ? (
+        <details class="block">
+          <summary>Verlauf geöffnet/geschlossen</summary>
+          <ul class="history">
+            {toilet.statusHistory.map((e, i) => (
+              <li key={i}>
+                <strong>{e.isOpen ? 'Geöffnet' : 'Geschlossen'}</strong> {dateTime(e.createdAt)}
+                {e.source === 'admin' ? ' (Admin)' : ''}
+                {e.note ? `: ${e.note}` : ''}
+                {e.photoUrl ? (
+                  <a href={e.photoUrl} target="_blank" rel="noopener" class="history__photo">
+                    Foto
+                  </a>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </>
+  );
+}
+
+function CheckIn({ slug, qrKey, requireQr, loggedIn, onDone }: { slug: string; qrKey: string | null; requireQr: boolean; loggedIn: boolean; onDone: () => void }) {
+  const [busy, setBusy] = useState<VisitRating | 'none' | null>(null);
+  const [result, setResult] = useState<{ action: ActionResult; rating: VisitRating | null } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const { path } = useLocation();
+
+  // Ergebnis zuerst: nach dem Eintragen verschwindet der QR-Schlüssel aus der URL
+  if (result) {
+    return (
+      <ResultPanel result={result.action}>
+        {result.rating === 'dreckig' ? <ButtonLink href={`/melden?t=${slug}`}>Problem melden</ButtonLink> : null}
+      </ResultPanel>
+    );
+  }
+
+  const canCheckIn = !requireQr || Boolean(qrKey);
+  if (!canCheckIn) {
+    return (
+      <p class="hint-line">
+        <IconQr size={18} /> Warst du hier? Scanne den QR-Code an der Tür, um deinen Besuch einzutragen (+{POINTS.visit + POINTS.visitRating}).
+      </p>
+    );
+  }
+  if (!loggedIn) {
+    return (
+      <section class="checkin">
+        <h2>Warst du gerade hier?</h2>
+        <p>
+          <Link href={`/anmelden?weiter=${encodeURIComponent(`${path}${qrKey ? `?k=${qrKey}` : ''}`)}`}>Melde dich an</Link>, um deinen Besuch einzutragen.
+        </p>
+      </section>
+    );
+  }
+  async function send(rating: VisitRating | null) {
+    setBusy(rating ?? 'none');
+    setError(null);
+    try {
+      const r = await api.visit({ toilet: slug, key: qrKey ?? undefined, rating: rating ?? undefined });
+      setResult({ action: r, rating });
+      // Schlüssel nicht in der Adresszeile stehen lassen (Screenshots, Teilen)
+      navigate(`/t/${slug}`, { replace: true });
+      onDone();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <section class="checkin" aria-labelledby="checkin-title">
+      <h2 id="checkin-title">Wie war's?</h2>
+      <p>Trag deinen Besuch ein und sag kurz, in welchem Zustand die Toilette ist.</p>
+      <div class="rating">
+        <Button variant="secondary" busy={busy === 'sauber'} disabled={busy !== null} onClick={() => void send('sauber')}>
+          Sauber
+        </Button>
+        <Button variant="secondary" busy={busy === 'ok'} disabled={busy !== null} onClick={() => void send('ok')}>
+          Geht so
+        </Button>
+        <Button variant="secondary" busy={busy === 'dreckig'} disabled={busy !== null} onClick={() => void send('dreckig')}>
+          Dreckig
+        </Button>
+      </div>
+      <Button variant="quiet" busy={busy === 'none'} disabled={busy !== null} onClick={() => void send(null)}>
+        Nur eintragen
+      </Button>
+      {error ? <Notice tone="error">{error}</Notice> : null}
+    </section>
+  );
+}
+
+function StatusSwitch({ toilet, loggedIn, onDone }: { toilet: ToiletDetail; loggedIn: boolean; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState('');
+  const [photoId, setPhotoId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<ActionResult | null>(null);
+
+  if (!loggedIn) return null;
+  if (result) return <ResultPanel result={result} />;
+
+  const target = !toilet.isOpen;
+  if (!open) {
+    return (
+      <button type="button" class="link-button" onClick={() => setOpen(true)}>
+        {toilet.isOpen ? 'Diese Toilette ist abgeschlossen? Melden' : 'Ist wieder offen? Melden'}
+      </button>
+    );
+  }
+
+  async function submit(e: Event) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      setResult(await api.setStatus(toilet.slug, { isOpen: target, note: note.trim() || undefined, photoId: photoId ?? undefined }));
+      onDone();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form class="panel" onSubmit={(e) => void submit(e)}>
+      <h2>{target ? 'Wieder geöffnet melden' : 'Schließung melden'}</h2>
+      {!target ? (
+        <>
+          <label class="field__label" for="status-note">
+            Was ist los? (optional)
+          </label>
+          <input id="status-note" class="input" maxLength={280} value={note} onInput={(e) => setNote(e.currentTarget.value)} placeholder="z. B. abgeschlossen, Schild an der Tür" />
+          <PhotoField label="Foto (optional)" hint="z. B. vom Schild an der Tür" onChange={setPhotoId} />
+        </>
+      ) : null}
+      <div class="row">
+        <Button type="submit" busy={busy}>
+          {target ? `Als geöffnet melden (+${POINTS.reopen})` : `Als geschlossen melden (+${POINTS.closure})`}
+        </Button>
+        <Button variant="quiet" onClick={() => setOpen(false)} disabled={busy}>
+          Abbrechen
+        </Button>
+      </div>
+      {error ? <Notice tone="error">{error}</Notice> : null}
+    </form>
+  );
+}
+
+function ReportItem({ report, loggedIn, onDone }: { report: ReportView; loggedIn: boolean; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  async function act(fn: () => Promise<ActionResult>) {
+    setBusy(true);
+    try {
+      const r = await fn();
+      setMessage(r.points > 0 ? `${r.message} +${r.points}` : r.message);
+      onDone();
+    } catch (e) {
+      setMessage(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <li class={`report report--${report.status}`}>
+      {report.photoUrl ? (
+        <a href={report.photoUrl} target="_blank" rel="noopener" class="report__photo">
+          <img src={report.photoUrl} alt={`Foto: ${REPORT_KIND_LABELS[report.kind]}`} loading="lazy" />
+        </a>
+      ) : null}
+      <div class="report__body">
+        <p>
+          <span class="report__kind">{REPORT_KIND_LABELS[report.kind]}</span>{' '}
+          <span class="muted">{relativeTime(report.createdAt)}</span>
+          {report.status === 'pruefung' ? <span class="tag tag--hinweis">wird geprüft</span> : null}
+        </p>
+        {report.note ? <p class="report__note">„{report.note}“</p> : null}
+        <p class="muted">
+          {report.confirmations === 0 ? 'Noch nicht bestätigt' : `${report.confirmations}× bestätigt`}
+          {report.mine ? ', deine Meldung' : ''}
+        </p>
+        {loggedIn ? (
+          <div class="row">
+            {!report.mine && !report.confirmedByMe ? (
+              <Button variant="secondary" busy={busy} onClick={() => void act(() => api.confirmReport(report.id))}>
+                Stimmt, sehe ich auch (+{POINTS.confirm})
+              </Button>
+            ) : null}
+            {report.confirmedByMe ? <span class="tag tag--frei">Von dir bestätigt</span> : null}
+            {report.mine ? (
+              <Button variant="quiet" busy={busy} onClick={() => void act(() => api.withdrawReport(report.id))}>
+                Ist erledigt
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+        {message ? <p class="report__message">{message}</p> : null}
+      </div>
+    </li>
+  );
+}

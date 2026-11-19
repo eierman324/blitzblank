@@ -1,0 +1,73 @@
+import type { ComponentChildren } from 'preact';
+import { Link, useLocation } from '../lib/router';
+import { useSession } from '../lib/session';
+import { IconBroom, IconFlag, IconHome, IconTrophy, IconUser } from './icons';
+
+const NAV = [
+  { href: '/', label: 'Übersicht', icon: IconHome, match: (p: string) => p === '/' || p.startsWith('/t/') },
+  { href: '/melden', label: 'Melden', icon: IconFlag, match: (p: string) => p.startsWith('/melden') },
+  { href: '/putzen', label: 'Putzen', icon: IconBroom, match: (p: string) => p.startsWith('/putzen') },
+  { href: '/rangliste', label: 'Rangliste', icon: IconTrophy, match: (p: string) => p.startsWith('/rangliste') },
+  { href: '/profil', label: 'Profil', icon: IconUser, match: (p: string) => p.startsWith('/profil') || p.startsWith('/anmelden') || p.startsWith('/admin') },
+];
+
+export function Layout({ children }: { children: ComponentChildren }) {
+  const { path } = useLocation();
+  const { me } = useSession();
+
+  return (
+    <div class="shell">
+      <a class="skip" href="#inhalt">
+        Zum Inhalt springen
+      </a>
+      <header class="topbar">
+        <Link href="/" class="wordmark" aria-label="Blitzblank – zur Übersicht">
+          <span class="wordmark__plate">Blitzblank</span>
+        </Link>
+        {me ? (
+          <Link href="/profil" class="points-pill" aria-label={`${me.points.total} ${me.points.total === 1 ? 'Punkt' : 'Punkte'}, zum Profil`}>
+            <strong>{me.points.total}</strong> {me.points.total === 1 ? 'Punkt' : 'Punkte'}
+          </Link>
+        ) : me === null ? (
+          <Link href="/anmelden" class="btn btn--secondary btn--small">
+            Anmelden
+          </Link>
+        ) : null}
+      </header>
+
+      <main id="inhalt" class="content" tabIndex={-1}>
+        {children}
+      </main>
+
+      <footer class="footer">
+        <Link href="/so-gehts">So funktioniert's</Link>
+        <Link href="/datenschutz">Datenschutz</Link>
+        {me?.role === 'admin' ? <Link href="/admin">Admin</Link> : null}
+      </footer>
+
+      <nav class="tabbar" aria-label="Hauptnavigation">
+        {NAV.map(({ href, label, icon: Icon, match }) => (
+          <Link key={href} href={href} class="tabbar__item" aria-current={match(path) ? 'page' : undefined}>
+            <Icon size={24} />
+            <span>{label}</span>
+          </Link>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+/** Hinweis, wenn eine Seite eine Anmeldung braucht. */
+export function LoginRequired({ what }: { what: string }) {
+  const { path, query } = useLocation();
+  const next = encodeURIComponent(path + (query.toString() ? `?${query}` : ''));
+  return (
+    <section class="gate">
+      <h1>Erst anmelden</h1>
+      <p>Um {what}, brauchst du ein Konto. Die Anmeldung dauert eine Minute und läuft über WhatsApp und deinen Schul-Account.</p>
+      <Link href={`/anmelden?weiter=${next}`} class="btn btn--primary">
+        Anmelden
+      </Link>
+    </section>
+  );
+}

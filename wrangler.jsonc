@@ -1,38 +1,46 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "blitzblank",
-  "main": "src/index.ts",
+  "main": "src/worker/index.ts",
   "compatibility_date": "2025-09-01",
+  "compatibility_flags": ["nodejs_compat"],
 
-  // Frontend wird vom Worker als Static Assets ausgeliefert (eine Origin, kein CORS).
-  // Nur /api/* laeuft durch den Worker-Code, alles andere kommt direkt aus web/.
+  // Frontend (Vite-Build in dist/) als Static Assets; /api/* läuft durch den Worker.
   "assets": {
-    "directory": "./web",
+    "directory": "./dist",
     "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
 
-  // Eigene Domain (Zone eierman.cc muss im selben Cloudflare-Account liegen).
   "routes": [{ "pattern": "blitzblank.eierman.cc", "custom_domain": true }],
-
-  // Oeffentliche Einstellungen. Geheimes (HASH_PEPPER) kommt per `wrangler secret put`.
-  "vars": {
-    "NC_BASE_URL": "https://nextcloud-gyu.tuebingen.schule/nextcloud",
-    // Auf "true" stellen, sobald der WhatsApp-Webhook angebunden ist.
-    "REQUIRE_WHATSAPP": "false",
-    "WHATSAPP_NUMBER": ""
-  },
 
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "blitzblank",
-      // Region: Westeuropa (weur)
-      "database_id": "bb3dd824-457c-495b-8ce8-6da19cf05634",
+      "database_name": "blitzblank-db",
+      // Region Westeuropa (weur)
+      "database_id": "797c69c6-5c92-447d-94c4-c27bbda60a82",
       "migrations_dir": "migrations"
     }
-  ]
+  ],
 
-  // Spaeter, sobald R2 aktiviert ist (Zahlungsmethode noetig):
-  // "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "blitzblank-photos" }]
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "blitzblank-fotos" }],
+
+  // Täglich 03:00 UTC: alte Fotos und abgelaufene Sessions löschen
+  "triggers": { "crons": ["0 3 * * *"] },
+
+  "observability": { "enabled": true },
+
+  // Öffentliche Einstellungen. Secrets (HASH_PEPPER, ADMIN_NC_IDS, ANTHROPIC_API_KEY, WHATSAPP_*)
+  // kommen per `wrangler secret put` bzw. lokal aus .dev.vars.
+  "vars": {
+    "NC_BASE_URL": "https://nextcloud-gyu.tuebingen.schule/nextcloud",
+    "REQUIRE_WHATSAPP": "true",
+    "WHATSAPP_NUMBER": "",
+    "WHATSAPP_GRAPH_VERSION": "v21.0",
+    "REQUIRE_QR": "true",
+    "AI_MODEL": "claude-opus-5-5",
+    "PHOTO_RETENTION_DAYS": "30"
+  }
 }
