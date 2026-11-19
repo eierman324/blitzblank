@@ -1,0 +1,18 @@
+{
+  "name": "blitzblank",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sauberkeits-App fuer Schultoiletten: melden, reinigen, Punkte sammeln.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "db:migrate:local": "wrangler d1 migrations apply blitzblank --local",
+    "db:migrate:remote": "wrangler d1 migrations apply blitzblank --remote"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261118.1",
+    "typescript": "^5.0.0",
+    "wrangler": "^4.0.0"
+  }
+}

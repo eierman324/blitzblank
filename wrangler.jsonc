@@ -1,0 +1,30 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "blitzblank",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-09-01",
+
+  // Frontend wird vom Worker als Static Assets ausgeliefert (eine Origin, kein CORS).
+  // Nur /api/* laeuft durch den Worker-Code, alles andere kommt direkt aus web/.
+  "assets": {
+    "directory": "./web",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+
+  // Eigene Domain (Zone eierman.cc muss im selben Cloudflare-Account liegen).
+  "routes": [{ "pattern": "blitzblank.eierman.cc", "custom_domain": true }],
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "blitzblank",
+      // Region: Westeuropa (weur)
+      "database_id": "bb3dd824-457c-495b-8ce8-6da19cf05634",
+      "migrations_dir": "migrations"
+    }
+  ]
+
+  // Spaeter, sobald R2 aktiviert ist (Zahlungsmethode noetig):
+  // "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "blitzblank-photos" }]
+}

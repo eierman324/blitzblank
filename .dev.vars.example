@@ -1,0 +1,8 @@
+# Kopieren nach .dev.vars (wird nicht committed). In Produktion: `wrangler secret put <NAME>`.
+
+# Geheimer Zufallswert zum Hashen von Nextcloud-ID und Handynummer (HMAC). Nie aendern, sonst passen alte Hashes nicht mehr.
+HASH_PEPPER=bitte-lange-zufallszeichenfolge
+
+# Spaeter: WhatsApp Cloud API
+# WHATSAPP_VERIFY_TOKEN=
+# WHATSAPP_APP_SECRET=
