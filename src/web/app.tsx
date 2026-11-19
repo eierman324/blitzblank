@@ -9,6 +9,7 @@ import { HomePage } from './pages/Home';
 import { LeaderboardPage } from './pages/Leaderboard';
 import { LoginPage } from './pages/Login';
 import { NotFoundPage } from './pages/NotFound';
+import { ImprintPage } from './pages/Imprint';
 import { PrivacyPage } from './pages/Privacy';
 import { ProfilePage } from './pages/Profile';
 import { QrSheetPage } from './pages/QrSheet';
@@ -25,6 +26,7 @@ const TITLES: [string, string][] = [
   ['/admin', 'Admin'],
   ['/so-gehts', "So funktioniert's"],
   ['/datenschutz', 'Datenschutz'],
+  ['/impressum', 'Impressum'],
 ];
 
 function Routes() {
@@ -49,6 +51,7 @@ function Routes() {
   else if (path === '/admin') page = <AdminPage />;
   else if (path === '/so-gehts') page = <RulesPage />;
   else if (path === '/datenschutz') page = <PrivacyPage />;
+  else if (path === '/impressum') page = <ImprintPage />;
   else page = <NotFoundPage />;
 
   return <Layout>{page}</Layout>;

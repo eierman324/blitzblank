@@ -1,5 +1,5 @@
 import { PageTitle } from '../components/ui';
-import { OPERATOR } from '../content';
+import { OPERATOR, SCHOOL_DISCLAIMER } from '../content';
 import { useSession } from '../lib/session';
 
 export function PrivacyPage() {
@@ -12,10 +12,11 @@ export function PrivacyPage() {
       <p>
         {OPERATOR.name}
         <br />
-        Kontakt: {OPERATOR.contact}
+        {OPERATOR.street}, {OPERATOR.city}, {OPERATOR.country}
         <br />
-        Datenschutzbeauftragte/r der Schule: {OPERATOR.dataProtectionOfficer}
+        E-Mail: {OPERATOR.email}
       </p>
+      <p>{SCHOOL_DISCLAIMER} Die Schule verarbeitet keine Daten aus Blitzblank und ist nicht Ansprechpartner dafür.</p>
 
       <h2>Was gespeichert wird</h2>
       <ul>
