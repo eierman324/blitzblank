@@ -72,8 +72,13 @@ export const REPLIES: Record<CodeOutcome | 'kein_code', string | null> = {
   kein_code: 'Hi! Schick mir bitte nur den Code von der Blitzblank-Seite, dann geht es dort automatisch weiter.',
 };
 
-/** Antwortet per WhatsApp (nur wenn Zugangsdaten hinterlegt sind). Fehler werden geschluckt. */
+/**
+ * Antwortet per WhatsApp – nur wenn ausdrücklich eingeschaltet (WHATSAPP_REPLIES="true") und
+ * Zugangsdaten hinterlegt sind. Standard: Blitzblank empfängt nur und schreibt nie zurück.
+ * Fehler werden geschluckt.
+ */
 export async function sendReply(env: Env, to: string, body: string): Promise<void> {
+  if (env.WHATSAPP_REPLIES !== 'true') return;
   if (!env.WHATSAPP_ACCESS_TOKEN || !env.WHATSAPP_PHONE_NUMBER_ID) return;
   const version = env.WHATSAPP_GRAPH_VERSION || 'v27.0';
   try {

@@ -72,15 +72,15 @@ Optional:
   1. Auf developers.facebook.com eine App vom Typ „Business“ mit dem Produkt WhatsApp anlegen. Eigene Nummer unter WhatsApp → API Setup hinzufügen (darf noch nicht bei WhatsApp registriert sein, Bestätigung per SMS oder Anruf, Anzeigename nötig).
   2. WhatsApp → Configuration: Callback-URL `https://blitzblank.eierman.cc/api/whatsapp/webhook`, Verify-Token = Wert von `WHATSAPP_VERIFY_TOKEN`, dann das Feld `messages` abonnieren.
   3. App auf **Live** stellen (sonst kommen evtl. keine Webhooks). Datenschutz-URL: `https://blitzblank.eierman.cc/datenschutz`.
-  4. Dauerhaften Token erzeugen: business.facebook.com → Einstellungen → Systemnutzer → App und WhatsApp-Konto mit voller Kontrolle zuweisen → Token mit `business_management`, `whatsapp_business_messaging`, `whatsapp_business_management`.
-  5. Secrets setzen und `WHATSAPP_NUMBER` in `wrangler.jsonc` eintragen:
+  4. Secrets setzen und `WHATSAPP_NUMBER` in `wrangler.jsonc` eintragen:
      ```powershell
      npx wrangler secret put WHATSAPP_VERIFY_TOKEN
      npx wrangler secret put WHATSAPP_APP_SECRET         # App-Einstellungen → Allgemein → App-Geheimcode
-     npx wrangler secret put WHATSAPP_ACCESS_TOKEN       # für die Antwort "Code bestätigt"
      npx wrangler secret put WHATSAPP_PHONE_NUMBER_ID    # WhatsApp → API Setup
      ```
-  Solange WhatsApp nicht vollständig eingerichtet ist, läuft die Anmeldung nur über die Schul-Nextcloud. Antworten innerhalb von 24 Stunden nach einer Nachricht des Schülers sind ohne Vorlage erlaubt.
+  Blitzblank **empfängt nur** und schreibt nie zurück (`WHATSAPP_REPLIES` = `"false"`), damit keine Kosten entstehen. Wer doch eine Bestätigung per WhatsApp will: `WHATSAPP_REPLIES` auf `"true"` und einen dauerhaften Systemnutzer-Token als `WHATSAPP_ACCESS_TOKEN` hinterlegen (business.facebook.com → Einstellungen → Systemnutzer; Rechte `business_management`, `whatsapp_business_messaging`, `whatsapp_business_management`).
+
+  Solange WhatsApp nicht vollständig eingerichtet ist, läuft die Anmeldung nur über die Schul-Nextcloud.
 
 Danach im Dashboard unter Workers → blitzblank → Settings → Build das Repo verbinden (Branch `main`, Build-Befehl `npm run build`), dann deployt jeder Merge automatisch.
 
