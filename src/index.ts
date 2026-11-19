@@ -1,24 +1,19 @@
-export interface Env {
-  DB: D1Database;
-  ASSETS: Fetcher;
-  HASH_PEPPER: string;
-}
+import type { Env } from './env';
+import { handleAuth } from './auth/routes';
+import { json } from './lib/http';
 
-const json = (data: unknown, status = 200): Response =>
-  new Response(JSON.stringify(data), {
-    status,
-    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
-  });
+export type { Env };
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    const path = url.pathname;
 
-    if (url.pathname === '/api/health') {
+    if (path === '/api/health') {
       return json({ ok: true, app: 'blitzblank' });
     }
 
-    if (url.pathname === '/api/toilets' && request.method === 'GET') {
+    if (path === '/api/toilets' && request.method === 'GET') {
       const { results } = await env.DB.prepare(
         `SELECT t.slug, t.name, t.location, t.gender, t.status,
                 (SELECT COUNT(*) FROM reports r WHERE r.toilet_id = t.id AND r.status = 'open') AS open_reports
@@ -28,7 +23,12 @@ export default {
       return json({ toilets: results });
     }
 
-    if (url.pathname.startsWith('/api/')) {
+    if (path === '/api/me' || path.startsWith('/api/auth/')) {
+      const res = await handleAuth(request, env, path);
+      if (res) return res;
+    }
+
+    if (path.startsWith('/api/')) {
       return json({ error: 'not_found' }, 404);
     }
 
