@@ -41,6 +41,7 @@ Danach das GitHub-Repo im Cloudflare-Dashboard unter Workers → Blitzblank → 
 ## Stand
 
 - [x] Grundgerüst, Schema, Toiletten-Liste, Statusanzeige
-- [ ] Anmeldung (WhatsApp-Code + Nextcloud Login Flow v2)
+- [x] Anmeldung über Nextcloud Login Flow v2 (App-Passwort wird sofort widerrufen, nur HMAC der ID gespeichert)
+- [ ] WhatsApp-Verifizierung (Webhook, dann `REQUIRE_WHATSAPP` auf `"true"`)
 - [ ] Meldungen mit Foto-Upload (R2)
 - [ ] Reinigung, Punkte, Rangliste

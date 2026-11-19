@@ -15,6 +15,14 @@
   // Eigene Domain (Zone eierman.cc muss im selben Cloudflare-Account liegen).
   "routes": [{ "pattern": "blitzblank.eierman.cc", "custom_domain": true }],
 
+  // Oeffentliche Einstellungen. Geheimes (HASH_PEPPER) kommt per `wrangler secret put`.
+  "vars": {
+    "NC_BASE_URL": "https://nextcloud-gyu.tuebingen.schule/nextcloud",
+    // Auf "true" stellen, sobald der WhatsApp-Webhook angebunden ist.
+    "REQUIRE_WHATSAPP": "false",
+    "WHATSAPP_NUMBER": ""
+  },
+
   "d1_databases": [
     {
       "binding": "DB",
