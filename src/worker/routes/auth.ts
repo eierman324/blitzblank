@@ -1,18 +1,24 @@
 /**
- * Anmeldung und Registrierung
+ * Anmeldung und Registrierung – zwei Wege, frei wählbar:
  *
- *   POST /api/auth/start             Ablauf beginnen → Code für den wa.me-Link
+ *   WhatsApp (empfohlen):  Code per WhatsApp → bekannte Nummer = angemeldet.
+ *                          Neue Nummer → einmalig Nextcloud zur Registrierung.
+ *   Nextcloud:             jedes Mal über die Schul-Nextcloud.
+ *
+ *   POST /api/auth/start             { method } → Ablauf + Code für den wa.me-Link
  *   (WhatsApp-Webhook)               Code kommt an → Handynummer (Hash) am Ablauf
- *   GET  /api/auth/status            bekannte Nummer → direkt angemeldet, sonst nächster Schritt
- *   POST /api/auth/nextcloud         neue Registrierung: Nextcloud-Login-Link
- *   POST /api/auth/nextcloud/poll    nach "Zugriff gewähren": Konto anlegen/finden → Session
+ *   GET  /api/auth/status            bekannte Nummer → angemeldet, sonst "nextcloud"
+ *   POST /api/auth/nextcloud         Nextcloud-Login-Link
+ *   POST /api/auth/nextcloud/poll    nach "Zugriff gewähren": Konto finden/anlegen → Session
  *   POST /api/auth/logout
  *   GET/POST /api/whatsapp/webhook   Meta-Webhook (Verifizierung + Nachrichten)
  */
-import type { AuthStart, AuthStep } from '../../shared/api';
+import { z } from 'zod';
+import type { AuthDone, AuthStart, AuthStep } from '../../shared/api';
+import { registrationAllowed } from '../domain/auth';
 import { flag, whatsappEnabled, type Env } from '../env';
 import { hmacHex, randomCode, randomToken } from '../lib/crypto';
-import { cookie, getCookie, HttpError, json } from '../lib/http';
+import { cookie, getCookie, HttpError, json, readJson } from '../lib/http';
 import { minutesAgo, minutesFromNow, nowIso } from '../lib/time';
 import type { Ctx, Router } from '../router';
 import { NextcloudError, pollFlow, startFlow } from '../auth/nextcloud';
@@ -48,8 +54,9 @@ async function loadFlow(ctx: Ctx): Promise<Flow> {
   return flow;
 }
 
-function nextStep(env: Env, flow: Pick<Flow, 'phone_hash'>): AuthStep {
-  return whatsappEnabled(env) && !flow.phone_hash ? 'whatsapp' : 'nextcloud';
+/** Nach eingegangenem Code geht es (nur für neue Nummern) mit Nextcloud weiter. */
+function nextStep(flow: Pick<Flow, 'phone_hash'>): AuthStep {
+  return flow.phone_hash ? 'nextcloud' : 'whatsapp';
 }
 
 function adminIds(env: Env): Set<string> {
@@ -61,14 +68,18 @@ function adminIds(env: Env): Set<string> {
   );
 }
 
-async function finish(ctx: Ctx, flowId: string, userId: number): Promise<Response> {
+async function finish(ctx: Ctx, flowId: string, userId: number, outcome: AuthDone['outcome']): Promise<Response> {
   const session = await createSession(ctx.env, userId);
   await ctx.env.DB.prepare('DELETE FROM auth_flows WHERE id = ?').bind(flowId).run();
-  return json({ step: 'done' satisfies AuthStep }, 200, [session, clearFlow()]);
+  return json({ step: 'done', outcome } satisfies AuthDone, 200, [session, clearFlow()]);
 }
+
+const StartBody = z.object({ method: z.enum(['whatsapp', 'nextcloud']).default('whatsapp') });
 
 async function start(ctx: Ctx): Promise<Response> {
   const { env } = ctx;
+  const { method } = await readJson(ctx.request, StartBody);
+  if (method === 'whatsapp' && !whatsappEnabled(env)) throw new HttpError(409, 'whatsapp_unavailable');
   const now = nowIso();
   const ipHash = await hmacHex(env.HASH_PEPPER, `ip:${ctx.request.headers.get('cf-connecting-ip') ?? 'unknown'}`);
 
@@ -89,9 +100,9 @@ async function start(ctx: Ctx): Promise<Response> {
   await env.DB.prepare('INSERT INTO auth_flows (id, code, ip_hash, expires_at) VALUES (?, ?, ?, ?)').bind(id, code, ipHash, expiresAt).run();
 
   const body: AuthStart = {
-    step: nextStep(env, { phone_hash: null }),
+    step: method === 'whatsapp' ? 'whatsapp' : 'nextcloud',
     code,
-    whatsappUrl: whatsappEnabled(env) ? waMeLink(env.WHATSAPP_NUMBER, code) : null,
+    whatsappUrl: method === 'whatsapp' ? waMeLink(env.WHATSAPP_NUMBER, code) : null,
     expiresAt,
   };
   // Aufräumen nebenbei
@@ -111,16 +122,14 @@ async function status(ctx: Ctx): Promise<Response> {
       .bind(flow.phone_hash)
       .first<{ id: number; banned: number }>();
     if (user?.banned) throw new HttpError(403, 'banned');
-    if (user) return finish(ctx, flow.id, user.id);
+    if (user) return finish(ctx, flow.id, user.id, 'angemeldet');
   }
-  return json({ step: nextStep(ctx.env, flow) });
+  return json({ step: nextStep(flow) });
 }
 
 async function nextcloudStart(ctx: Ctx): Promise<Response> {
   const { env } = ctx;
   const flow = await loadFlow(ctx);
-  // Pflicht nur, wenn WhatsApp auch eingerichtet ist – sonst käme niemand mehr rein
-  if (flag(env.REQUIRE_WHATSAPP) && whatsappEnabled(env) && !flow.phone_hash) throw new HttpError(409, 'whatsapp_first');
   try {
     const nc = await startFlow(env.NC_BASE_URL);
     await env.DB.prepare('UPDATE auth_flows SET nc_poll_token = ?, nc_poll_endpoint = ? WHERE id = ?')
@@ -165,18 +174,24 @@ async function nextcloudPoll(ctx: Ctx): Promise<Response> {
 
   if (existing) {
     if (existing.banned) throw new HttpError(403, 'banned', {});
+    let outcome: AuthDone['outcome'] = 'angemeldet';
     if (flow.phone_hash && flow.phone_hash !== existing.phone_hash) {
-      // Nummernwechsel – aber nur, wenn die neue Nummer noch frei ist
+      // Nummer verknüpfen bzw. wechseln – aber nur, wenn sie noch frei ist
       const taken = await env.DB.prepare('SELECT 1 FROM users WHERE phone_hash = ? AND id != ?').bind(flow.phone_hash, existing.id).first();
       if (taken) throw new HttpError(409, 'phone_in_use');
       await env.DB.prepare('UPDATE users SET phone_hash = ? WHERE id = ?').bind(flow.phone_hash, existing.id).run();
+      outcome = 'nummer_verknuepft';
     }
     if (isAdmin && existing.role !== 'admin') {
       await env.DB.prepare("UPDATE users SET role = 'admin' WHERE id = ?").bind(existing.id).run();
     }
-    return finish(ctx, flow.id, existing.id);
+    return finish(ctx, flow.id, existing.id, outcome);
   }
 
+  // Neues Konto: ggf. nur mit WhatsApp-Nummer (eine Person = ein Konto)
+  if (!registrationAllowed({ requireWhatsapp: flag(env.REQUIRE_WHATSAPP), whatsappEnabled: whatsappEnabled(env), hasPhone: Boolean(flow.phone_hash) })) {
+    throw new HttpError(403, 'whatsapp_required');
+  }
   if (flow.phone_hash) {
     const taken = await env.DB.prepare('SELECT 1 FROM users WHERE phone_hash = ?').bind(flow.phone_hash).first();
     if (taken) throw new HttpError(409, 'phone_in_use');
@@ -185,7 +200,7 @@ async function nextcloudPoll(ctx: Ctx): Promise<Response> {
     .bind(ncHash, flow.phone_hash, isAdmin ? 'admin' : 'user')
     .first<{ id: number }>();
   if (!created) throw new HttpError(500, 'internal');
-  return finish(ctx, flow.id, created.id);
+  return finish(ctx, flow.id, created.id, 'registriert');
 }
 
 async function webhookVerify(ctx: Ctx): Promise<Response> {

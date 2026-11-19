@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { PointsEntry } from '../../shared/api';
 import { LoginRequired } from '../components/Layout';
-import { Button, ButtonLink, Field, Loading, Notice, PageTitle } from '../components/ui';
+import { Button, ButtonLink, Field, Loading, PageTitle } from '../components/ui';
 import { api } from '../lib/api';
-import { errorText } from '../lib/errors';
+import { useDialog } from '../lib/dialog';
 import { relativeTime } from '../lib/format';
 import { navigate } from '../lib/router';
 import { useSession } from '../lib/session';
@@ -22,10 +22,9 @@ export function ProfilePage() {
   const { me, setMe } = useSession();
   const [nickname, setNickname] = useState('');
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [history, setHistory] = useState<PointsEntry[] | null>(null);
-  const [deleteText, setDeleteText] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const dialog = useDialog();
 
   useEffect(() => {
     if (me) {
@@ -39,31 +38,50 @@ export function ProfilePage() {
 
   async function save(body: { nickname?: string | null; leaderboardOptIn?: boolean }, okText: string) {
     setSaving(true);
-    setMessage(null);
     try {
       setMe(await api.updateMe(body));
-      setMessage({ tone: 'ok', text: okText });
+      dialog.toast(okText);
     } catch (e) {
-      setMessage({ tone: 'error', text: errorText(e) });
+      await dialog.error(e, 'Nicht gespeichert');
     } finally {
       setSaving(false);
     }
   }
 
   async function logout(all: boolean) {
+    if (all) {
+      const ok = await dialog.confirm({
+        title: 'Auf allen Geräten abmelden?',
+        body: 'Du wirst überall abgemeldet, auch hier. Zum Wiederkommen meldest du dich einfach neu an.',
+        confirmLabel: 'Überall abmelden',
+      });
+      if (!ok) return;
+    }
     await (all ? api.logoutAll() : api.logout()).catch(() => {});
     setMe(null);
     navigate('/');
+    dialog.toast('Abgemeldet', 'info');
   }
 
   async function remove() {
+    const typed = await dialog.prompt({
+      title: 'Konto endgültig löschen?',
+      body: 'Dein Konto, deine Punkte und deine Fotos werden gelöscht. Deine Meldungen bleiben ohne Bezug zu dir erhalten. Das lässt sich nicht rückgängig machen.',
+      label: 'Zum Bestätigen LÖSCHEN eintippen',
+      mustEqual: 'LÖSCHEN',
+      confirmLabel: 'Endgültig löschen',
+      danger: true,
+    });
+    if (typed === null) return;
     setDeleting(true);
     try {
       await api.deleteMe();
       setMe(null);
       navigate('/');
+      await dialog.alert('Konto gelöscht', 'Dein Konto und deine Daten sind entfernt.', 'ok');
     } catch (e) {
-      setMessage({ tone: 'error', text: errorText(e) });
+      await dialog.error(e, 'Konto nicht gelöscht');
+    } finally {
       setDeleting(false);
     }
   }
@@ -133,7 +151,6 @@ export function ProfilePage() {
           <span class="switch__track" aria-hidden="true" />
           <span>In der Rangliste zeigen{!me.nickname ? ' (erst Spitznamen speichern)' : ''}</span>
         </label>
-        {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
       </section>
 
       <section class="block" aria-labelledby="verlauf">
@@ -176,19 +193,11 @@ export function ProfilePage() {
             Auf allen Geräten abmelden
           </Button>
         </div>
-        <details class="danger-zone">
-          <summary>Konto löschen</summary>
-          <p>
-            Löscht dein Konto, deine Punkte und deine Fotos. Deine Meldungen bleiben ohne Bezug zu dir erhalten, damit der Toilettenstatus stimmt. Das lässt sich
-            nicht rückgängig machen.
-          </p>
-          <Field label="Zum Bestätigen LÖSCHEN eintippen" id="delete-confirm">
-            <input id="delete-confirm" class="input" value={deleteText} onInput={(e) => setDeleteText(e.currentTarget.value)} autoComplete="off" />
-          </Field>
-          <Button variant="danger" busy={deleting} disabled={deleteText !== 'LÖSCHEN'} onClick={() => void remove()}>
-            Konto endgültig löschen
+        <div class="danger-zone">
+          <Button variant="danger" busy={deleting} onClick={() => void remove()}>
+            Konto löschen
           </Button>
-        </details>
+        </div>
       </section>
     </>
   );

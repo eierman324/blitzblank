@@ -1,13 +1,13 @@
 import { useState } from 'preact/hooks';
-import type { ActionResult } from '../../shared/api';
 import { LIMITS, PHOTO_REQUIRED_KINDS, REPORT_KIND_HINTS, REPORT_KIND_LABELS, REPORT_KINDS, reportPoints, type ReportKind } from '../../shared/rules';
 import { LoginRequired } from '../components/Layout';
 import { PhotoField } from '../components/PhotoField';
 import { ToiletSelect } from '../components/ToiletSelect';
-import { Button, ButtonLink, Field, Loading, Notice, PageTitle, ResultPanel } from '../components/ui';
+import { Button, Field, Loading, PageTitle } from '../components/ui';
 import { api } from '../lib/api';
-import { ApiFailure, errorText } from '../lib/errors';
-import { Link, navigate, useLocation } from '../lib/router';
+import { useDialog } from '../lib/dialog';
+import { ApiFailure } from '../lib/errors';
+import { navigate, useLocation } from '../lib/router';
 import { useSession } from '../lib/session';
 
 export function ReportPage() {
@@ -18,8 +18,9 @@ export function ReportPage() {
   const [photoId, setPhotoId] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{ text: string; duplicate?: boolean } | null>(null);
-  const [result, setResult] = useState<ActionResult | null>(null);
+  /** Zum Zurücksetzen des Formulars (inkl. Fotofeld) nach dem Senden */
+  const [formKey, setFormKey] = useState(0);
+  const dialog = useDialog();
 
   if (me === undefined) return <Loading />;
   if (me === null) return <LoginRequired what="ein Problem zu melden" />;
@@ -27,41 +28,42 @@ export function ReportPage() {
   const needsPhoto = kind !== null && PHOTO_REQUIRED_KINDS.includes(kind);
   const ready = toilet && kind && (!needsPhoto || photoId);
 
+  function resetForm() {
+    setKind(null);
+    setPhotoId(null);
+    setNote('');
+    setFormKey((k) => k + 1);
+  }
+
   async function submit(e: Event) {
     e.preventDefault();
     if (!ready || !kind) return;
     setBusy(true);
-    setError(null);
     try {
-      setResult(await api.report({ toilet, kind, note: note.trim() || undefined, photoId: photoId ?? undefined }));
+      const r = await api.report({ toilet, kind, note: note.trim() || undefined, photoId: photoId ?? undefined });
       void refresh();
+      resetForm();
+      await dialog.result(r, [
+        { id: 'toilette', label: 'Zur Toilette', variant: 'primary', href: `/t/${toilet}` },
+        { id: 'weiter', label: 'Noch etwas melden', variant: 'secondary' },
+      ]);
     } catch (err) {
-      setError({ text: errorText(err), duplicate: err instanceof ApiFailure && err.code === 'duplicate_report' });
+      if (err instanceof ApiFailure && err.code === 'duplicate_report') {
+        await dialog.show({
+          tone: 'warn',
+          title: 'Schon gemeldet',
+          body: 'Genau das wurde hier gerade schon gemeldet. Bestätige die bestehende Meldung, dann bekommst du auch einen Punkt.',
+          actions: [
+            { id: 'zur', label: 'Zur Meldung', variant: 'primary', href: `/t/${toilet}` },
+            { id: 'ok', label: 'Schließen', variant: 'quiet' },
+          ],
+        });
+      } else {
+        await dialog.error(err, 'Meldung nicht gesendet');
+      }
     } finally {
       setBusy(false);
     }
-  }
-
-  if (result) {
-    return (
-      <>
-        <PageTitle>Meldung gesendet</PageTitle>
-        <ResultPanel result={result}>
-          <ButtonLink href={`/t/${toilet}`}>Zur Toilette</ButtonLink>
-          <Button
-            variant="quiet"
-            onClick={() => {
-              setResult(null);
-              setKind(null);
-              setPhotoId(null);
-              setNote('');
-            }}
-          >
-            Noch etwas melden
-          </Button>
-        </ResultPanel>
-      </>
-    );
   }
 
   return (
@@ -75,7 +77,7 @@ export function ReportPage() {
       >
         Problem melden
       </PageTitle>
-      <form class="form" onSubmit={(e) => void submit(e)}>
+      <form key={formKey} class="form" onSubmit={(e) => void submit(e)}>
         <Field label="Welche Toilette?" id="toilet">
           <ToiletSelect id="toilet" value={toilet} onChange={setToilet} />
         </Field>
@@ -106,12 +108,7 @@ export function ReportPage() {
           <textarea id="note" class="input" rows={2} maxLength={LIMITS.noteMaxLength} value={note} onInput={(e) => setNote(e.currentTarget.value)} placeholder="z. B. hinterste Kabine" />
         </Field>
 
-        {error ? (
-          <Notice tone={error.duplicate ? 'warn' : 'error'}>
-            {error.text} {error.duplicate ? <Link href={`/t/${toilet}`}>Zur Meldung</Link> : null}
-          </Notice>
-        ) : null}
-
+        {needsPhoto && !photoId ? <p class="hint-line">Für „{REPORT_KIND_LABELS[kind!]}“ brauchen wir ein Foto.</p> : null}
         <div class="row">
           <Button type="submit" busy={busy} disabled={!ready}>
             Meldung senden
@@ -120,7 +117,6 @@ export function ReportPage() {
             Abbrechen
           </Button>
         </div>
-        {needsPhoto && !photoId ? <p class="muted">Für „{REPORT_KIND_LABELS[kind!]}“ brauchen wir ein Foto.</p> : null}
       </form>
     </>
   );

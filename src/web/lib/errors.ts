@@ -11,7 +11,8 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   banned: 'Dein Konto ist gesperrt. Wende dich an die Admins.',
   rate_limited: 'Zu viele Versuche. Warte ein paar Minuten.',
   no_flow: 'Die Anmeldung ist abgelaufen. Starte sie neu.',
-  whatsapp_first: 'Schick zuerst den Code per WhatsApp.',
+  whatsapp_unavailable: 'Die Anmeldung per WhatsApp ist gerade nicht verfügbar. Melde dich mit der Schul-Nextcloud an.',
+  whatsapp_required: 'Neue Konten werden über WhatsApp angelegt. Wähle „Mit WhatsApp anmelden“, beim ersten Mal kommt danach einmal die Schul-Nextcloud.',
   nextcloud_not_started: 'Starte zuerst die Bestätigung mit der Schul-Nextcloud.',
   nextcloud_error: 'Die Schul-Nextcloud hat nicht geantwortet. Versuch es gleich noch mal.',
   nextcloud_revoke_failed:
@@ -60,5 +61,8 @@ export class ApiFailure extends Error {
 }
 
 export function errorText(e: unknown): string {
-  return e instanceof ApiFailure ? e.userMessage : MESSAGES.internal;
+  if (e instanceof ApiFailure) return e.userMessage;
+  // Eigene Fehler aus dem Browser (z. B. Foto nicht lesbar) haben schon einen verständlichen Text
+  if (e instanceof Error && e.message && !/^[a-z_]+$/.test(e.message)) return e.message;
+  return MESSAGES.internal;
 }

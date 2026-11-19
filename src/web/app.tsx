@@ -1,5 +1,6 @@
 import { useEffect } from 'preact/hooks';
 import { Layout } from './components/Layout';
+import { DialogProvider } from './lib/dialog';
 import { matchPath, useLocation } from './lib/router';
 import { SessionProvider } from './lib/session';
 import { AdminPage } from './pages/Admin';
@@ -56,7 +57,9 @@ function Routes() {
 export function App() {
   return (
     <SessionProvider>
-      <Routes />
+      <DialogProvider>
+        <Routes />
+      </DialogProvider>
     </SessionProvider>
   );
 }
