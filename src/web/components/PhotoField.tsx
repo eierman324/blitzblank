@@ -4,7 +4,7 @@
  */
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { api } from '../lib/api';
-import { errorText } from '../lib/errors';
+import { useDialog } from '../lib/dialog';
 import { prepareImage } from '../lib/image';
 import { IconCamera, IconCheck } from './icons';
 
@@ -21,6 +21,7 @@ export function PhotoField({ label, hint, onChange, disabled }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const inputId = `photo-${useId()}`;
   const [state, setState] = useState<State>({ kind: 'leer' });
+  const dialog = useDialog();
 
   useEffect(() => () => {
     if ('preview' in state) URL.revokeObjectURL(state.preview);
@@ -37,7 +38,8 @@ export function PhotoField({ label, hint, onChange, disabled }: Props) {
       setState({ kind: 'fertig', preview });
       onChange(id);
     } catch (e) {
-      setState({ kind: 'fehler', message: e instanceof Error && !('code' in e) ? e.message : errorText(e) });
+      setState({ kind: 'fehler', message: 'Nicht hochgeladen. Tippen für ein neues Foto.' });
+      await dialog.error(e, 'Foto nicht hochgeladen');
     } finally {
       if (input.current) input.current.value = '';
     }

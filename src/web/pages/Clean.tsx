@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'preact/hooks';
-import type { ActionResult, ReportView } from '../../shared/api';
+import type { ReportView } from '../../shared/api';
 import { CLEANABLE_KINDS, LIMITS, POINTS, REPORT_KIND_LABELS } from '../../shared/rules';
 import { IconShield } from '../components/icons';
 import { LoginRequired } from '../components/Layout';
 import { PhotoField } from '../components/PhotoField';
 import { ToiletSelect } from '../components/ToiletSelect';
-import { Button, ButtonLink, Field, Loading, Notice, PageTitle, ResultPanel } from '../components/ui';
+import { Button, Field, Loading, PageTitle } from '../components/ui';
 import { api } from '../lib/api';
-import { errorText } from '../lib/errors';
+import { useDialog } from '../lib/dialog';
 import { relativeTime } from '../lib/format';
 import { useLocation } from '../lib/router';
 import { useSession } from '../lib/session';
@@ -22,8 +22,8 @@ export function CleanPage() {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<ActionResult | null>(null);
+  const [formKey, setFormKey] = useState(0);
+  const dialog = useDialog();
 
   useEffect(() => {
     setReports([]);
@@ -42,26 +42,20 @@ export function CleanPage() {
     e.preventDefault();
     if (!toilet || !beforeId || !afterId) return;
     setBusy(true);
-    setError(null);
     try {
-      setResult(await api.cleaning({ toilet, beforePhotoId: beforeId, afterPhotoId: afterId, note: note.trim() || undefined, reportIds: [...selected] }));
+      const r = await api.cleaning({ toilet, beforePhotoId: beforeId, afterPhotoId: afterId, note: note.trim() || undefined, reportIds: [...selected] });
       void refresh();
+      setBeforeId(null);
+      setAfterId(null);
+      setNote('');
+      setSelected(new Set());
+      setFormKey((k) => k + 1);
+      await dialog.result(r, [{ id: 'toilette', label: 'Zur Toilette', variant: 'primary', href: `/t/${toilet}` }]);
     } catch (err) {
-      setError(errorText(err));
+      await dialog.error(err, 'Reinigung nicht eingereicht');
     } finally {
       setBusy(false);
     }
-  }
-
-  if (result) {
-    return (
-      <>
-        <PageTitle>{result.status === 'bestaetigt' ? 'Danke fürs Saubermachen!' : 'Reinigung eingereicht'}</PageTitle>
-        <ResultPanel result={result}>
-          <ButtonLink href={`/t/${toilet}`}>Zur Toilette</ButtonLink>
-        </ResultPanel>
-      </>
-    );
   }
 
   const maxPoints = POINTS.cleaningBase + POINTS.cleaningBonusMax;
@@ -84,7 +78,7 @@ export function CleanPage() {
         </div>
       </aside>
 
-      <form class="form" onSubmit={(e) => void submit(e)}>
+      <form key={formKey} class="form" onSubmit={(e) => void submit(e)}>
         <Field label="Welche Toilette?" id="toilet">
           <ToiletSelect id="toilet" value={toilet} onChange={setToilet} />
         </Field>
@@ -130,14 +124,13 @@ export function CleanPage() {
           <textarea id="note" class="input" rows={2} maxLength={LIMITS.noteMaxLength} value={note} onInput={(e) => setNote(e.currentTarget.value)} placeholder="Was hast du gemacht?" />
         </Field>
 
-        {error ? <Notice tone="error">{error}</Notice> : null}
-        <Button type="submit" busy={busy} disabled={!toilet || !beforeId || !afterId}>
-          Reinigung einreichen
-        </Button>
         <p class="muted">
           Bis zu {LIMITS.cleaningsPerDay} Reinigungen pro Tag. Zwischen den Fotos müssen mindestens {LIMITS.cleaningMinMinutes} Minute und höchstens{' '}
           {LIMITS.cleaningMaxMinutes / 60} Stunden liegen.
         </p>
+        <Button type="submit" busy={busy} disabled={!toilet || !beforeId || !afterId}>
+          Reinigung einreichen
+        </Button>
       </form>
     </>
   );

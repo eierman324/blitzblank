@@ -1,17 +1,21 @@
 /**
- * Anmeldung: WhatsApp-Code (Handynummer) und – nur beim ersten Mal – die Schul-Nextcloud.
- * Bekannte Nummer = sofort angemeldet.
+ * Anmeldung mit Auswahl:
+ *   WhatsApp (empfohlen) – Code schicken; beim allerersten Mal einmal Schul-Nextcloud zur Registrierung.
+ *   Schul-Nextcloud      – jedes Mal mit dem Schul-Account bestätigen.
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { AuthStart, AuthStep } from '../../shared/api';
-import { IconShield, IconWhatsapp } from '../components/icons';
-import { Button, Loading, Notice, PageTitle } from '../components/ui';
+import type { AuthDone, AuthMethod, AuthStart } from '../../shared/api';
+import { IconShield, IconUser, IconWhatsapp } from '../components/icons';
+import { Button, Loading, PageTitle } from '../components/ui';
 import { api } from '../lib/api';
-import { ApiFailure, errorText } from '../lib/errors';
+import { useDialog } from '../lib/dialog';
+import { ApiFailure } from '../lib/errors';
 import { navigate, useLocation } from '../lib/router';
 import { useSession } from '../lib/session';
 
 const POLL_MS = 2500;
+
+type Step = 'choose' | 'whatsapp' | 'nextcloud' | 'done';
 
 function safeNext(raw: string | null): string {
   return raw && raw.startsWith('/') && !raw.startsWith('//') ? raw : '/';
@@ -19,13 +23,16 @@ function safeNext(raw: string | null): string {
 
 export function LoginPage() {
   const { me, config, refresh } = useSession();
+  const dialog = useDialog();
   const { query } = useLocation();
   const next = safeNext(query.get('weiter'));
+  const [step, setStep] = useState<Step>('choose');
+  const [method, setMethod] = useState<AuthMethod>('whatsapp');
   const [flow, setFlow] = useState<AuthStart | null>(null);
-  const [step, setStep] = useState<AuthStep | 'start'>('start');
+  /** true, wenn Nextcloud nur zur einmaligen Registrierung nach WhatsApp kommt */
+  const [registering, setRegistering] = useState(false);
   const [ncWaiting, setNcWaiting] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<AuthMethod | 'nc' | null>(null);
   const timer = useRef<number | null>(null);
 
   const stopPolling = () => {
@@ -35,37 +42,62 @@ export function LoginPage() {
   useEffect(() => stopPolling, []);
 
   useEffect(() => {
-    if (me) navigate(next, { replace: true });
+    if (me && step !== 'done') navigate(next, { replace: true });
   }, [me]);
 
-  async function done() {
+  function reset() {
+    stopPolling();
+    setFlow(null);
+    setNcWaiting(false);
+    setRegistering(false);
+    setStep('choose');
+  }
+
+  async function fail(e: unknown) {
+    stopPolling();
+    setNcWaiting(false);
+    const code = e instanceof ApiFailure ? e.code : null;
+    if (code === 'no_flow' || code === 'whatsapp_required' || code === 'banned') reset();
+    await dialog.error(e, code === 'no_flow' ? 'Anmeldung abgelaufen' : 'Anmeldung hat nicht geklappt');
+  }
+
+  async function done(result: AuthDone) {
     stopPolling();
     setStep('done');
     await refresh();
-  }
-
-  function fail(e: unknown) {
-    stopPolling();
-    setNcWaiting(false);
-    setError(errorText(e));
-    if (e instanceof ApiFailure && e.code === 'no_flow') {
-      setFlow(null);
-      setStep('start');
+    navigate(next, { replace: true });
+    if (result.outcome === 'registriert') {
+      await dialog.show({
+        tone: 'ok',
+        title: 'Willkommen bei Blitzblank!',
+        body:
+          method === 'whatsapp'
+            ? 'Dein Konto ist angelegt. Ab jetzt reicht zum Anmelden ein Code per WhatsApp, die Schul-Nextcloud brauchst du nicht mehr.'
+            : 'Dein Konto ist angelegt. Tipp: Mit WhatsApp geht die Anmeldung beim nächsten Mal schneller und ohne Zugriff auf deinen Schul-Account.',
+        actions: [
+          { id: 'los', label: "Los geht's", variant: 'primary' },
+          { id: 'profil', label: 'Spitznamen festlegen', variant: 'secondary', href: '/profil' },
+        ],
+      });
+    } else if (result.outcome === 'nummer_verknuepft') {
+      await dialog.alert('WhatsApp verknüpft', 'Deine Nummer gehört jetzt zu deinem Konto. Ab jetzt reicht zum Anmelden ein Code per WhatsApp.', 'ok');
+    } else {
+      dialog.toast('Angemeldet');
     }
   }
 
-  async function start() {
-    setBusy(true);
-    setError(null);
+  async function choose(m: AuthMethod) {
+    setBusy(m);
+    setMethod(m);
     try {
-      const f = await api.authStart();
+      const f = await api.authStart(m);
       setFlow(f);
-      setStep(f.step);
+      setStep(f.step === 'whatsapp' ? 'whatsapp' : 'nextcloud');
       if (f.step === 'whatsapp') pollWhatsapp();
     } catch (e) {
-      fail(e);
+      await fail(e);
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
@@ -75,22 +107,38 @@ export function LoginPage() {
       if (document.visibilityState !== 'visible') return;
       try {
         const s = await api.authStatus();
-        if (s.step === 'done') await done();
-        else if (s.step === 'nextcloud') {
+        if (s.step === 'done') return void (await done(s));
+        if (s.step === 'nextcloud') {
+          // Nummer ist neu: einmalig mit dem Schul-Account registrieren
           stopPolling();
+          setRegistering(true);
           setStep('nextcloud');
+          const r = await dialog.show({
+            tone: 'info',
+            title: 'Code angekommen',
+            body: (
+              <>
+                <p>Deine Nummer kennen wir noch nicht. Bestätige deshalb ein einziges Mal mit deinem Schul-Account, dass du an der Schule bist.</p>
+                <p>Benutzername und Passwort sind dieselben wie an den Schullaptops.</p>
+              </>
+            ),
+            actions: [
+              { id: 'weiter', label: 'Mit Schul-Nextcloud bestätigen', variant: 'primary' },
+              { id: 'spaeter', label: 'Später', variant: 'quiet' },
+            ],
+          });
+          if (r.action === 'weiter') void startNextcloud();
         }
       } catch (e) {
-        fail(e);
+        await fail(e);
       }
     }, POLL_MS);
   }
 
   async function startNextcloud() {
-    setError(null);
-    // Fenster direkt im Klick öffnen, sonst blockiert der Browser das Popup
+    // Fenster direkt nach dem Klick öffnen, sonst blockiert der Browser das Popup
     const win = window.open('about:blank', '_blank');
-    setBusy(true);
+    setBusy('nc');
     try {
       const { loginUrl } = await api.nextcloudStart();
       if (win) win.location.href = loginUrl;
@@ -100,43 +148,52 @@ export function LoginPage() {
       timer.current = window.setInterval(async () => {
         try {
           const r = await api.nextcloudPoll();
-          if (r.step === 'done') await done();
+          if (r.step === 'done') await done(r);
         } catch (e) {
-          fail(e);
+          await fail(e);
         }
       }, POLL_MS);
     } catch (e) {
       win?.close();
-      fail(e);
+      await fail(e);
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
   if (me === undefined) return <Loading />;
 
+  const waAvailable = Boolean(config?.whatsappEnabled);
+
   return (
     <>
-      <PageTitle sub="Damit nur Schülerinnen und Schüler mitmachen und jede Person nur ein Konto hat.">Anmelden</PageTitle>
+      <PageTitle sub="Nur Schülerinnen und Schüler können mitmachen, und jede Person hat nur ein Konto.">Anmelden</PageTitle>
 
-      {step === 'start' ? (
-        <section class="panel">
-          <ol class="steps steps--compact">
-            {config?.whatsappEnabled ? (
-              <li class="step">
-                <h2 class="step__title">Code per WhatsApp schicken</h2>
-                <p class="step__text">Bestätigt deine Handynummer. Beim nächsten Mal reicht das schon zum Anmelden.</p>
-              </li>
-            ) : null}
-            <li class="step">
-              <h2 class="step__title">Mit dem Schul-Account bestätigen</h2>
-              <p class="step__text">Nur beim ersten Mal. Wir prüfen damit, dass du an der Schule bist.</p>
-            </li>
-          </ol>
-          <Button busy={busy} onClick={() => void start()}>
-            Anmeldung starten
-          </Button>
-        </section>
+      {step === 'choose' ? (
+        <div class="choices">
+          <button type="button" class="choice choice--recommended" disabled={!waAvailable || busy !== null} onClick={() => void choose('whatsapp')}>
+            <span class="choice__icon">{busy === 'whatsapp' ? <span class="spinner" /> : <IconWhatsapp size={28} />}</span>
+            <span class="choice__title">
+              Mit WhatsApp anmelden {waAvailable ? <span class="tag tag--frei">Empfohlen</span> : <span class="tag tag--hinweis">gerade nicht verfügbar</span>}
+            </span>
+            <span class="choice__text">Du schickst einen Code per WhatsApp, fertig.</span>
+            <span class="choice__points">
+              <span class="choice__point">Einfacher: kein Passwort eintippen</span>
+              <span class="choice__point">Privater: Nur beim allerersten Mal bestätigst du einmal mit deinem Schul-Account, danach nie wieder.</span>
+            </span>
+          </button>
+
+          <button type="button" class="choice" disabled={busy !== null} onClick={() => void choose('nextcloud')}>
+            <span class="choice__icon">{busy === 'nextcloud' ? <span class="spinner" /> : <IconUser size={28} />}</span>
+            <span class="choice__title">Mit Schul-Nextcloud anmelden</span>
+            <span class="choice__text">Ohne WhatsApp, jedes Mal mit deinem Schul-Account.</span>
+            <span class="choice__points">
+              <span class="choice__point">Benutzername und Passwort wie an den Schullaptops</span>
+              <span class="choice__point">Blitzblank bekommt dabei jedes Mal kurz Zugriff auf deinen Account und gibt ihn sofort zurück.</span>
+              {config?.requireWhatsapp ? <span class="choice__point">Nur für bestehende Konten. Neue Konten entstehen über WhatsApp.</span> : null}
+            </span>
+          </button>
+        </div>
       ) : null}
 
       {step === 'whatsapp' && flow ? (
@@ -150,32 +207,28 @@ export function LoginPage() {
               <IconWhatsapp size={22} /> WhatsApp öffnen
             </a>
           ) : null}
-          <p class="muted">
-            Die Nachricht ist schon vorbereitet, du musst nur auf Senden tippen. Danach hierher zurückkommen, es geht automatisch weiter.
-          </p>
+          <p>Die Nachricht ist schon vorbereitet, du musst nur auf Senden tippen. Danach hierher zurückkommen, es geht von selbst weiter. Eine Antwort per WhatsApp bekommst du nicht.</p>
           <p class="waiting">
             <span class="spinner" aria-hidden="true" /> Warte auf deine Nachricht …
           </p>
-          {!config?.requireWhatsapp ? (
-            <Button
-              variant="quiet"
-              onClick={() => {
-                stopPolling();
-                setStep('nextcloud');
-              }}
-            >
-              Ohne WhatsApp weiter
-            </Button>
-          ) : null}
+          <Button variant="quiet" onClick={reset}>
+            Andere Anmeldung wählen
+          </Button>
         </section>
       ) : null}
 
       {step === 'nextcloud' ? (
         <section class="panel" aria-live="polite">
-          <h2>Mit dem Schul-Account bestätigen</h2>
+          <h2>{registering ? 'Einmalig mit dem Schul-Account bestätigen' : 'Mit dem Schul-Account bestätigen'}</h2>
           <p>
             Du meldest dich auf der Schul-Nextcloud ({config?.nextcloudHost ?? 'Schul-Nextcloud'}) an und tippst dort auf <strong>„Zugriff gewähren“</strong>.
           </p>
+          <div class="hint-box">
+            <IconUser size={22} />
+            <p>
+              <strong>Benutzername und Passwort sind dieselben wie an den Schullaptops.</strong>
+            </p>
+          </div>
           <aside class="transparency">
             <IconShield size={24} />
             <div>
@@ -192,14 +245,18 @@ export function LoginPage() {
               <span class="spinner" aria-hidden="true" /> Warte auf „Zugriff gewähren“ in der Nextcloud …
             </p>
           ) : null}
-          <Button busy={busy} onClick={() => void startNextcloud()}>
-            {ncWaiting ? 'Nextcloud erneut öffnen' : 'Mit Schul-Nextcloud bestätigen'}
-          </Button>
+          <div class="row">
+            <Button busy={busy === 'nc'} onClick={() => void startNextcloud()}>
+              {ncWaiting ? 'Nextcloud erneut öffnen' : 'Mit Schul-Nextcloud bestätigen'}
+            </Button>
+            <Button variant="quiet" onClick={reset}>
+              Abbrechen
+            </Button>
+          </div>
         </section>
       ) : null}
 
       {step === 'done' ? <Loading label="Angemeldet, einen Moment …" /> : null}
-      {error ? <Notice tone="error">{error}</Notice> : null}
     </>
   );
 }

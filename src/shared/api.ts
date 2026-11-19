@@ -11,7 +11,8 @@ export type ApiErrorCode =
   | 'banned'
   | 'rate_limited'
   | 'no_flow'
-  | 'whatsapp_first'
+  | 'whatsapp_unavailable'
+  | 'whatsapp_required'
   | 'nextcloud_not_started'
   | 'nextcloud_error'
   | 'nextcloud_revoke_failed'
@@ -144,6 +145,13 @@ export interface ActionResult {
 }
 
 export type AuthStep = 'whatsapp' | 'nextcloud' | 'done';
+export type AuthMethod = 'whatsapp' | 'nextcloud';
+
+export interface AuthDone {
+  step: 'done';
+  /** angemeldet = bestehendes Konto, registriert = neues Konto, nummer_verknuepft = WhatsApp jetzt mit Konto verbunden */
+  outcome: 'angemeldet' | 'registriert' | 'nummer_verknuepft';
+}
 
 export interface AuthStart {
   step: AuthStep;

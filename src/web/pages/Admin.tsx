@@ -5,6 +5,7 @@ import { LoginRequired } from '../components/Layout';
 import { LockIndicator } from '../components/LockIndicator';
 import { Button, ButtonLink, Field, Loading, Notice, PageTitle } from '../components/ui';
 import { api } from '../lib/api';
+import { useDialog } from '../lib/dialog';
 import { errorText } from '../lib/errors';
 import { relativeTime } from '../lib/format';
 import { navigate, useLocation } from '../lib/router';
@@ -118,15 +119,20 @@ function QueueTab({ onChange }: { onChange: () => void }) {
 }
 
 function ReportReview({ item, onDone }: { item: AdminQueueReport; onDone: () => void }) {
+  const dialog = useDialog();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   async function act(action: 'akzeptieren' | 'ablehnen' | 'erledigt', deletePhoto = false) {
+    if (deletePhoto) {
+      const ok = await dialog.confirm({ title: 'Foto löschen?', body: 'Die Meldung wird abgelehnt und das Foto endgültig gelöscht.', confirmLabel: 'Ablehnen und löschen', danger: true });
+      if (!ok) return;
+    }
     setBusy(true);
     try {
       await api.admin.reviewReport(item.id, action, deletePhoto);
+      dialog.toast(action === 'akzeptieren' ? 'Meldung akzeptiert' : action === 'ablehnen' ? 'Meldung abgelehnt' : 'Als erledigt markiert');
       onDone();
     } catch (e) {
-      setError(errorText(e));
+      await dialog.error(e);
       setBusy(false);
     }
   }
@@ -157,7 +163,6 @@ function ReportReview({ item, onDone }: { item: AdminQueueReport; onDone: () => 
             Schon erledigt
           </Button>
         </div>
-        {error ? <Notice tone="error">{error}</Notice> : null}
       </div>
     </article>
   );
@@ -166,14 +171,19 @@ function ReportReview({ item, onDone }: { item: AdminQueueReport; onDone: () => 
 function CleaningReview({ item, onDone }: { item: AdminQueueCleaning; onDone: () => void }) {
   const [points, setPoints] = useState(item.suggestedPoints);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const dialog = useDialog();
   async function act(action: 'akzeptieren' | 'ablehnen', deletePhotos = false) {
+    if (deletePhotos) {
+      const ok = await dialog.confirm({ title: 'Fotos löschen?', body: 'Die Reinigung wird abgelehnt und beide Fotos werden endgültig gelöscht.', confirmLabel: 'Ablehnen und löschen', danger: true });
+      if (!ok) return;
+    }
     setBusy(true);
     try {
       await api.admin.reviewCleaning(item.id, action, action === 'akzeptieren' ? { points } : { deletePhotos });
+      dialog.toast(action === 'akzeptieren' ? `Reinigung anerkannt (+${points})` : 'Reinigung abgelehnt');
       onDone();
     } catch (e) {
-      setError(errorText(e));
+      await dialog.error(e);
       setBusy(false);
     }
   }
@@ -206,13 +216,13 @@ function CleaningReview({ item, onDone }: { item: AdminQueueCleaning; onDone: ()
             Ablehnen und Fotos löschen
           </Button>
         </div>
-        {error ? <Notice tone="error">{error}</Notice> : null}
       </div>
     </article>
   );
 }
 
 function ToiletsTab() {
+  const dialog = useDialog();
   const [toilets, setToilets] = useState<AdminToilet[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({ slug: '', name: '', area: '', gender: 'jungs' as 'jungs' | 'maedchen' | 'alle' });
@@ -221,12 +231,14 @@ function ToiletsTab() {
     api.admin.toilets().then((r) => setToilets(r.toilets), (e) => setError(errorText(e)));
   }, []);
 
-  async function run(fn: () => Promise<{ toilets: AdminToilet[] }>) {
-    setError(null);
+  async function run(fn: () => Promise<{ toilets: AdminToilet[] }>, done?: string): Promise<boolean> {
     try {
       setToilets((await fn()).toilets);
+      if (done) dialog.toast(done);
+      return true;
     } catch (e) {
-      setError(errorText(e));
+      await dialog.error(e);
+      return false;
     }
   }
 
@@ -239,7 +251,6 @@ function ToiletsTab() {
           QR-Codes drucken
         </ButtonLink>
       </div>
-      {error ? <Notice tone="error">{error}</Notice> : null}
       <ul class="admin-list">
         {toilets.map((t) => (
           <li key={t.slug} class={`admin-toilet${t.active ? '' : ' admin-toilet--inactive'}`}>
@@ -249,27 +260,42 @@ function ToiletsTab() {
               <LockIndicator condition={t.condition} />
             </div>
             <div class="row">
-              <Button variant="secondary" onClick={() => void run(() => api.admin.updateToilet(t.slug, { isOpen: !t.isOpen }))}>
+              <Button
+                variant="secondary"
+                onClick={async () => {
+                  if (t.isOpen) {
+                    const note = await dialog.prompt({ title: `${t.name} schließen`, label: 'Grund (optional, für alle sichtbar)', initial: '', confirmLabel: 'Schließen' });
+                    if (note === null) return;
+                    void run(() => api.admin.updateToilet(t.slug, { isOpen: false, statusNote: note || null }), `${t.name} geschlossen`);
+                  } else {
+                    void run(() => api.admin.updateToilet(t.slug, { isOpen: true, statusNote: null }), `${t.name} geöffnet`);
+                  }
+                }}
+              >
                 {t.isOpen ? 'Schließen' : 'Öffnen'}
               </Button>
-              <Button variant="quiet" onClick={() => void run(() => api.admin.updateToilet(t.slug, { active: !t.active }))}>
+              <Button variant="quiet" onClick={() => void run(() => api.admin.updateToilet(t.slug, { active: !t.active }), t.active ? 'Ausgeblendet' : 'Eingeblendet')}>
                 {t.active ? 'Ausblenden' : 'Einblenden'}
               </Button>
               <Button
                 variant="quiet"
-                onClick={() => {
-                  const name = prompt('Neuer Name', t.name);
-                  if (name && name.trim() !== t.name) void run(() => api.admin.updateToilet(t.slug, { name: name.trim() }));
+                onClick={async () => {
+                  const name = await dialog.prompt({ title: 'Toilette umbenennen', label: 'Neuer Name', initial: t.name, confirmLabel: 'Umbenennen' });
+                  if (name && name !== t.name) void run(() => api.admin.updateToilet(t.slug, { name }), 'Umbenannt');
                 }}
               >
                 Umbenennen
               </Button>
               <Button
                 variant="quiet"
-                onClick={() => {
-                  if (confirm('Neuen QR-Schlüssel erzeugen? Bereits aufgehängte QR-Codes dieser Toilette funktionieren danach nicht mehr.')) {
-                    void run(() => api.admin.rotateQr(t.slug));
-                  }
+                onClick={async () => {
+                  const ok = await dialog.confirm({
+                    title: 'QR-Code erneuern?',
+                    body: `Bereits aufgehängte QR-Codes von „${t.name}“ funktionieren danach nicht mehr. Du musst den neuen Code ausdrucken und aufhängen.`,
+                    confirmLabel: 'Neuen QR-Code erzeugen',
+                    danger: true,
+                  });
+                  if (ok) void run(() => api.admin.rotateQr(t.slug), 'Neuer QR-Code erzeugt');
                 }}
               >
                 QR erneuern
@@ -283,7 +309,7 @@ function ToiletsTab() {
         class="panel form"
         onSubmit={(e) => {
           e.preventDefault();
-          void run(() => api.admin.createToilet(form)).then(() => setForm({ slug: '', name: '', area: '', gender: 'jungs' }));
+          void run(() => api.admin.createToilet(form), `${form.name} angelegt`).then((ok) => ok && setForm({ slug: '', name: '', area: '', gender: 'jungs' }));
         }}
       >
         <h2>Toilette hinzufügen</h2>
@@ -310,21 +336,22 @@ function ToiletsTab() {
 }
 
 function UsersTab({ myId }: { myId: number }) {
+  const dialog = useDialog();
   const [q, setQ] = useState('');
   const [users, setUsers] = useState<AdminUser[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const search = useCallback((term: string) => {
-    api.admin.users(term).then((r) => setUsers(r.users), (e) => setError(errorText(e)));
+    api.admin.users(term).then((r) => (setUsers(r.users), setError(null)), (e) => setError(errorText(e)));
   }, []);
   useEffect(() => search(''), [search]);
 
-  async function run(fn: () => Promise<{ users: AdminUser[] }>) {
-    setError(null);
+  async function run(fn: () => Promise<{ users: AdminUser[] }>, done: string) {
     try {
       setUsers((await fn()).users);
+      dialog.toast(done);
     } catch (e) {
-      setError(errorText(e));
+      await dialog.error(e);
     }
   }
 
@@ -357,30 +384,57 @@ function UsersTab({ myId }: { myId: number }) {
             </div>
             {u.id !== myId ? (
               <div class="row">
-                <Button variant={u.banned ? 'secondary' : 'danger'} onClick={() => void run(() => api.admin.updateUser(u.id, { banned: !u.banned }))}>
+                <Button
+                  variant={u.banned ? 'secondary' : 'danger'}
+                  onClick={async () => {
+                    const name = u.nickname ?? `Konto ${u.id}`;
+                    if (!u.banned) {
+                      const ok = await dialog.confirm({
+                        title: `${name} sperren?`,
+                        body: 'Das Konto wird sofort auf allen Geräten abgemeldet und kann sich nicht mehr anmelden, bis du es entsperrst.',
+                        confirmLabel: 'Sperren',
+                        danger: true,
+                      });
+                      if (!ok) return;
+                    }
+                    void run(() => api.admin.updateUser(u.id, { banned: !u.banned }), u.banned ? `${name} entsperrt` : `${name} gesperrt`);
+                  }}
+                >
                   {u.banned ? 'Entsperren' : 'Sperren'}
                 </Button>
                 {u.nickname ? (
-                  <Button variant="quiet" onClick={() => void run(() => api.admin.updateUser(u.id, { resetNickname: true }))}>
+                  <Button variant="quiet" onClick={() => void run(() => api.admin.updateUser(u.id, { resetNickname: true }), 'Spitzname zurückgesetzt')}>
                     Spitzname zurücksetzen
                   </Button>
                 ) : null}
                 <Button
                   variant="quiet"
-                  onClick={() => {
-                    if (confirm(u.role === 'admin' ? 'Admin-Rechte entziehen?' : 'Zum Admin machen?')) {
-                      void run(() => api.admin.updateUser(u.id, { role: u.role === 'admin' ? 'user' : 'admin' }));
-                    }
+                  onClick={async () => {
+                    const toAdmin = u.role !== 'admin';
+                    const ok = await dialog.confirm({
+                      title: toAdmin ? 'Zum Admin machen?' : 'Admin-Rechte entziehen?',
+                      body: toAdmin ? 'Admins können Meldungen prüfen, Toiletten verwalten und Nutzer sperren.' : undefined,
+                      confirmLabel: toAdmin ? 'Zum Admin machen' : 'Rechte entziehen',
+                      danger: !toAdmin,
+                    });
+                    if (ok) void run(() => api.admin.updateUser(u.id, { role: toAdmin ? 'admin' : 'user' }), toAdmin ? 'Ist jetzt Admin' : 'Admin-Rechte entzogen');
                   }}
                 >
                   {u.role === 'admin' ? 'Admin entziehen' : 'Zum Admin machen'}
                 </Button>
                 <Button
                   variant="quiet"
-                  onClick={() => {
-                    const raw = prompt('Punkte gutschreiben (positiv) oder abziehen (negativ):', '-5');
+                  onClick={async () => {
+                    const raw = await dialog.prompt({
+                      title: 'Punkte korrigieren',
+                      body: 'Positive Zahl schreibt gut, negative zieht ab. Erscheint im Verlauf als Korrektur.',
+                      label: 'Punkte',
+                      initial: '-5',
+                      type: 'number',
+                      confirmLabel: 'Buchen',
+                    });
                     const delta = Number(raw);
-                    if (raw && Number.isInteger(delta) && delta !== 0) void run(() => api.admin.correctPoints(u.id, delta));
+                    if (raw && Number.isInteger(delta) && delta !== 0) void run(() => api.admin.correctPoints(u.id, delta), `${delta > 0 ? '+' : ''}${delta} Punkte gebucht`);
                   }}
                 >
                   Punkte korrigieren

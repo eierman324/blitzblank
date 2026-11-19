@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import type { ActionResult, ReportView, ToiletDetail } from '../../shared/api';
 import { POINTS, REPORT_KIND_LABELS, type VisitRating } from '../../shared/rules';
-import { GenderIcon, IconBroom, IconFlag, IconQr } from '../components/icons';
+import { GenderIcon, IconBroom, IconCheck, IconFlag, IconQr } from '../components/icons';
 import { CONDITION_TEXT, LockIndicator } from '../components/LockIndicator';
 import { PhotoField } from '../components/PhotoField';
-import { Button, ButtonLink, Loading, Notice, ResultPanel } from '../components/ui';
+import { Button, ButtonLink, Loading, Notice } from '../components/ui';
 import { api } from '../lib/api';
+import { useDialog } from '../lib/dialog';
 import { errorText } from '../lib/errors';
 import { dateTime, relativeTime } from '../lib/format';
 import { Link, navigate, useLocation } from '../lib/router';
@@ -113,9 +114,7 @@ export function ToiletPage({ slug }: { slug: string }) {
             {closedReports.map((r) => (
               <li key={r.id} class="report">
                 <span class="report__kind">{REPORT_KIND_LABELS[r.kind]}</span>{' '}
-                <span class="muted">
-                  {r.status === 'abgelehnt' ? 'nicht anerkannt' : `erledigt ${relativeTime(r.resolvedAt)}`}
-                </span>
+                <span class="muted">{r.status === 'abgelehnt' ? 'nicht anerkannt' : `erledigt ${relativeTime(r.resolvedAt)}`}</span>
               </li>
             ))}
           </ul>
@@ -146,17 +145,17 @@ export function ToiletPage({ slug }: { slug: string }) {
 }
 
 function CheckIn({ slug, qrKey, requireQr, loggedIn, onDone }: { slug: string; qrKey: string | null; requireQr: boolean; loggedIn: boolean; onDone: () => void }) {
+  const dialog = useDialog();
   const [busy, setBusy] = useState<VisitRating | 'none' | null>(null);
-  const [result, setResult] = useState<{ action: ActionResult; rating: VisitRating | null } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [checkedIn, setCheckedIn] = useState(false);
   const { path } = useLocation();
 
-  // Ergebnis zuerst: nach dem Eintragen verschwindet der QR-Schlüssel aus der URL
-  if (result) {
+  // Zuerst: nach dem Eintragen verschwindet der QR-Schlüssel aus der URL
+  if (checkedIn) {
     return (
-      <ResultPanel result={result.action}>
-        {result.rating === 'dreckig' ? <ButtonLink href={`/melden?t=${slug}`}>Problem melden</ButtonLink> : null}
-      </ResultPanel>
+      <p class="checked-in">
+        <IconCheck size={20} /> Besuch eingetragen
+      </p>
     );
   }
 
@@ -178,17 +177,26 @@ function CheckIn({ slug, qrKey, requireQr, loggedIn, onDone }: { slug: string; q
       </section>
     );
   }
+
   async function send(rating: VisitRating | null) {
     setBusy(rating ?? 'none');
-    setError(null);
     try {
       const r = await api.visit({ toilet: slug, key: qrKey ?? undefined, rating: rating ?? undefined });
-      setResult({ action: r, rating });
+      setCheckedIn(true);
       // Schlüssel nicht in der Adresszeile stehen lassen (Screenshots, Teilen)
       navigate(`/t/${slug}`, { replace: true });
       onDone();
+      await dialog.result(
+        r,
+        rating === 'dreckig'
+          ? [
+              { id: 'melden', label: 'Problem melden', variant: 'primary', href: `/melden?t=${slug}` },
+              { id: 'ok', label: 'Später', variant: 'quiet' },
+            ]
+          : undefined,
+      );
     } catch (e) {
-      setError(errorText(e));
+      await dialog.error(e, 'Besuch nicht eingetragen');
     } finally {
       setBusy(null);
     }
@@ -212,21 +220,18 @@ function CheckIn({ slug, qrKey, requireQr, loggedIn, onDone }: { slug: string; q
       <Button variant="quiet" busy={busy === 'none'} disabled={busy !== null} onClick={() => void send(null)}>
         Nur eintragen
       </Button>
-      {error ? <Notice tone="error">{error}</Notice> : null}
     </section>
   );
 }
 
 function StatusSwitch({ toilet, loggedIn, onDone }: { toilet: ToiletDetail; loggedIn: boolean; onDone: () => void }) {
+  const dialog = useDialog();
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState('');
   const [photoId, setPhotoId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<ActionResult | null>(null);
 
   if (!loggedIn) return null;
-  if (result) return <ResultPanel result={result} />;
 
   const target = !toilet.isOpen;
   if (!open) {
@@ -240,12 +245,15 @@ function StatusSwitch({ toilet, loggedIn, onDone }: { toilet: ToiletDetail; logg
   async function submit(e: Event) {
     e.preventDefault();
     setBusy(true);
-    setError(null);
     try {
-      setResult(await api.setStatus(toilet.slug, { isOpen: target, note: note.trim() || undefined, photoId: photoId ?? undefined }));
+      const r = await api.setStatus(toilet.slug, { isOpen: target, note: note.trim() || undefined, photoId: photoId ?? undefined });
+      setOpen(false);
+      setNote('');
+      setPhotoId(null);
       onDone();
+      await dialog.result(r);
     } catch (err) {
-      setError(errorText(err));
+      await dialog.error(err);
     } finally {
       setBusy(false);
     }
@@ -271,23 +279,41 @@ function StatusSwitch({ toilet, loggedIn, onDone }: { toilet: ToiletDetail; logg
           Abbrechen
         </Button>
       </div>
-      {error ? <Notice tone="error">{error}</Notice> : null}
     </form>
   );
 }
 
 function ReportItem({ report, loggedIn, onDone }: { report: ReportView; loggedIn: boolean; onDone: () => void }) {
+  const dialog = useDialog();
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
 
-  async function act(fn: () => Promise<ActionResult>) {
+  async function confirmReport() {
     setBusy(true);
     try {
-      const r = await fn();
-      setMessage(r.points > 0 ? `${r.message} +${r.points}` : r.message);
+      const r = await api.confirmReport(report.id);
       onDone();
+      dialog.toast(r.points > 0 ? `Danke fürs Bestätigen! +${r.points} ${r.points === 1 ? 'Punkt' : 'Punkte'}` : 'Danke fürs Bestätigen!');
     } catch (e) {
-      setMessage(errorText(e));
+      await dialog.error(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function withdraw() {
+    const ok = await dialog.confirm({
+      title: 'Als erledigt markieren?',
+      body: `„${REPORT_KIND_LABELS[report.kind]}“ verschwindet dann aus den offenen Meldungen.`,
+      confirmLabel: 'Ist erledigt',
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      await api.withdrawReport(report.id);
+      onDone();
+      dialog.toast('Meldung als erledigt markiert');
+    } catch (e) {
+      await dialog.error(e);
     } finally {
       setBusy(false);
     }
@@ -302,8 +328,7 @@ function ReportItem({ report, loggedIn, onDone }: { report: ReportView; loggedIn
       ) : null}
       <div class="report__body">
         <p>
-          <span class="report__kind">{REPORT_KIND_LABELS[report.kind]}</span>{' '}
-          <span class="muted">{relativeTime(report.createdAt)}</span>
+          <span class="report__kind">{REPORT_KIND_LABELS[report.kind]}</span> <span class="muted">{relativeTime(report.createdAt)}</span>
           {report.status === 'pruefung' ? <span class="tag tag--hinweis">wird geprüft</span> : null}
         </p>
         {report.note ? <p class="report__note">„{report.note}“</p> : null}
@@ -314,20 +339,21 @@ function ReportItem({ report, loggedIn, onDone }: { report: ReportView; loggedIn
         {loggedIn ? (
           <div class="row">
             {!report.mine && !report.confirmedByMe ? (
-              <Button variant="secondary" busy={busy} onClick={() => void act(() => api.confirmReport(report.id))}>
+              <Button variant="secondary" busy={busy} onClick={() => void confirmReport()}>
                 Stimmt, sehe ich auch (+{POINTS.confirm})
               </Button>
             ) : null}
             {report.confirmedByMe ? <span class="tag tag--frei">Von dir bestätigt</span> : null}
             {report.mine ? (
-              <Button variant="quiet" busy={busy} onClick={() => void act(() => api.withdrawReport(report.id))}>
+              <Button variant="quiet" busy={busy} onClick={() => void withdraw()}>
                 Ist erledigt
               </Button>
             ) : null}
           </div>
         ) : null}
-        {message ? <p class="report__message">{message}</p> : null}
       </div>
     </li>
   );
 }
+
+export type { ActionResult };

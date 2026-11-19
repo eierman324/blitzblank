@@ -4,6 +4,8 @@ import type {
   AdminStats,
   AdminToilet,
   AdminUser,
+  AuthDone,
+  AuthMethod,
   AuthStart,
   AuthStep,
   Leaderboard,
@@ -47,10 +49,10 @@ export const api = {
   config: () => get<PublicConfig>('/api/config'),
 
   // Anmeldung
-  authStart: () => post<AuthStart>('/api/auth/start'),
-  authStatus: () => get<{ step: AuthStep }>('/api/auth/status'),
+  authStart: (method: AuthMethod) => post<AuthStart>('/api/auth/start', { method }),
+  authStatus: () => get<{ step: Exclude<AuthStep, 'done'> } | AuthDone>('/api/auth/status'),
   nextcloudStart: () => post<{ loginUrl: string }>('/api/auth/nextcloud'),
-  nextcloudPoll: () => post<{ step: AuthStep; waiting?: boolean }>('/api/auth/nextcloud/poll'),
+  nextcloudPoll: () => post<{ step: 'nextcloud'; waiting: true } | AuthDone>('/api/auth/nextcloud/poll'),
   logout: () => post<{ ok: true }>('/api/auth/logout'),
 
   // Profil
