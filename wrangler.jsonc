@@ -19,9 +19,8 @@
     {
       "binding": "DB",
       "database_name": "blitzblank",
-      // Wird nach `wrangler d1 create blitzblank` durch die echte ID ersetzt.
-      // Fuer `wrangler dev` (lokal) reicht der Platzhalter.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // Region: Westeuropa (weur)
+      "database_id": "bb3dd824-457c-495b-8ce8-6da19cf05634",
       "migrations_dir": "migrations"
     }
   ]
