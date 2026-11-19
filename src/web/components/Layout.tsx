@@ -6,14 +6,16 @@ import { IconBroom, IconFlag, IconHome, IconTrophy, IconUser } from './icons';
 const NAV = [
   { href: '/', label: 'Übersicht', icon: IconHome, match: (p: string) => p === '/' || p.startsWith('/t/') },
   { href: '/melden', label: 'Melden', icon: IconFlag, match: (p: string) => p.startsWith('/melden') },
-  { href: '/putzen', label: 'Putzen', icon: IconBroom, match: (p: string) => p.startsWith('/putzen') },
+  { href: '/putzen', label: 'Putzen', icon: IconBroom, match: (p: string) => p.startsWith('/putzen'), cleaning: true },
   { href: '/rangliste', label: 'Rangliste', icon: IconTrophy, match: (p: string) => p.startsWith('/rangliste') },
   { href: '/profil', label: 'Profil', icon: IconUser, match: (p: string) => p.startsWith('/profil') || p.startsWith('/anmelden') || p.startsWith('/admin') },
 ];
 
 export function Layout({ children }: { children: ComponentChildren }) {
   const { path } = useLocation();
-  const { me } = useSession();
+  const { me, config } = useSession();
+  // Putzen erst zeigen, wenn die Einstellungen geladen sind und es eingeschaltet ist
+  const nav = NAV.filter((n) => !n.cleaning || config?.cleaningEnabled === true);
 
   return (
     <div class="shell">
@@ -46,7 +48,7 @@ export function Layout({ children }: { children: ComponentChildren }) {
       </footer>
 
       <nav class="tabbar" aria-label="Hauptnavigation">
-        {NAV.map(({ href, label, icon: Icon, match }) => (
+        {nav.map(({ href, label, icon: Icon, match }) => (
           <Link key={href} href={href} class="tabbar__item" aria-current={match(path) ? 'page' : undefined}>
             <Icon size={24} />
             <span>{label}</span>

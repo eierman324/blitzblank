@@ -19,7 +19,7 @@ const REASONS: Record<PointsEntry['reason'], string> = {
 };
 
 export function ProfilePage() {
-  const { me, setMe } = useSession();
+  const { me, config, setMe } = useSession();
   const [nickname, setNickname] = useState('');
   const [saving, setSaving] = useState(false);
   const [history, setHistory] = useState<PointsEntry[] | null>(null);
@@ -108,10 +108,12 @@ export function ProfilePage() {
             <dt>Meldungen</dt>
             <dd>{me.counts.reports}</dd>
           </div>
-          <div>
-            <dt>Reinigungen</dt>
-            <dd>{me.counts.cleanings}</dd>
-          </div>
+          {config?.cleaningEnabled ? (
+            <div>
+              <dt>Reinigungen</dt>
+              <dd>{me.counts.cleanings}</dd>
+            </div>
+          ) : null}
           <div>
             <dt>Besuche</dt>
             <dd>{me.counts.visits}</dd>

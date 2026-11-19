@@ -1,10 +1,12 @@
 /**
  *   POST /api/cleanings    Reinigung mit Vorher-/Nachher-Foto einreichen (KI prüft, sonst Admin)
+ *
+ * Nur aktiv mit CLEANING_ENABLED="true" – vorerst ausgeschaltet.
  */
 import { z } from 'zod';
 import type { ActionResult } from '../../shared/api';
 import { CLEANABLE_KINDS, LIMITS } from '../../shared/rules';
-import { aiEnabled } from '../env';
+import { aiEnabled, flag } from '../env';
 import { decideCleaning } from '../domain/decisions';
 import { HttpError, json, readJson } from '../lib/http';
 import { minutesAgo, startOfBerlinDay } from '../lib/time';
@@ -24,6 +26,7 @@ const CleaningBody = z.object({
 
 async function create(ctx: AuthedCtx): Promise<Response> {
   const { env, user } = ctx;
+  if (!flag(env.CLEANING_ENABLED)) throw new HttpError(403, 'feature_disabled');
   const body = await readJson(ctx.request, CleaningBody);
   if (body.beforePhotoId === body.afterPhotoId) throw new HttpError(400, 'photo_invalid');
   const toilet = await getToilet(env.DB, body.toilet);

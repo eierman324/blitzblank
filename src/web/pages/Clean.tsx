@@ -5,7 +5,7 @@ import { IconShield } from '../components/icons';
 import { LoginRequired } from '../components/Layout';
 import { PhotoField } from '../components/PhotoField';
 import { ToiletSelect } from '../components/ToiletSelect';
-import { Button, Field, Loading, PageTitle } from '../components/ui';
+import { Button, ButtonLink, Field, Loading, PageTitle } from '../components/ui';
 import { api } from '../lib/api';
 import { useDialog } from '../lib/dialog';
 import { relativeTime } from '../lib/format';
@@ -13,7 +13,7 @@ import { useLocation } from '../lib/router';
 import { useSession } from '../lib/session';
 
 export function CleanPage() {
-  const { me, refresh } = useSession();
+  const { me, config, refresh } = useSession();
   const { query } = useLocation();
   const [toilet, setToilet] = useState(query.get('t') ?? '');
   const [beforeId, setBeforeId] = useState<string | null>(null);
@@ -35,7 +35,17 @@ export function CleanPage() {
     );
   }, [toilet, me?.id]);
 
-  if (me === undefined) return <Loading />;
+  if (me === undefined || config === null) return <Loading />;
+  if (!config.cleaningEnabled) {
+    return (
+      <>
+        <PageTitle sub="Saubermachen mit Vorher- und Nachher-Foto kommt vielleicht später. Bis dahin hilft am meisten, Probleme zu melden.">
+          Saubermachen ist noch nicht freigeschaltet
+        </PageTitle>
+        <ButtonLink href="/melden">Problem melden</ButtonLink>
+      </>
+    );
+  }
   if (me === null) return <LoginRequired what="eine Reinigung einzutragen" />;
 
   async function submit(e: Event) {

@@ -35,6 +35,7 @@ export type ApiErrorCode =
   | 'cooldown'
   | 'daily_limit'
   | 'cleaning_timing'
+  | 'feature_disabled'
   | 'internal';
 
 export interface ApiError {
@@ -47,6 +48,7 @@ export interface PublicConfig {
   requireWhatsapp: boolean;
   requireQr: boolean;
   aiEnabled: boolean;
+  cleaningEnabled: boolean;
   nextcloudHost: string;
 }
 
