@@ -12,6 +12,8 @@ export interface Env {
   WHATSAPP_NUMBER: string;
   /** Graph-API-Version für Antworten per WhatsApp, z. B. "v27.0". */
   WHATSAPP_GRAPH_VERSION: string;
+  /** "true": Bestätigung per WhatsApp zurückschicken. Standard "false": nur empfangen, nie senden. */
+  WHATSAPP_REPLIES: string;
   /** "true": Check-ins nur mit Schlüssel aus dem QR-Code an der Toilette. */
   REQUIRE_QR: string;
   /** Claude-Modell für die Foto-Prüfung. */

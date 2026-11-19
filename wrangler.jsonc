@@ -39,6 +39,8 @@
     "REQUIRE_WHATSAPP": "false",
     "WHATSAPP_NUMBER": "15551649845",
     "WHATSAPP_GRAPH_VERSION": "v27.0",
+    // Nur empfangen, nie zurückschreiben
+    "WHATSAPP_REPLIES": "false",
     "REQUIRE_QR": "true",
     "AI_MODEL": "claude-opus-5-5",
     "PHOTO_RETENTION_DAYS": "30"

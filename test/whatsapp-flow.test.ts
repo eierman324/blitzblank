@@ -25,7 +25,16 @@ describe('Antwort per WhatsApp', () => {
     WHATSAPP_ACCESS_TOKEN: 'token',
     WHATSAPP_PHONE_NUMBER_ID: '123456',
     WHATSAPP_GRAPH_VERSION: 'v27.0',
+    WHATSAPP_REPLIES: 'true',
   } as unknown as Env;
+
+  it('schreibt standardmäßig nie zurück, auch mit Token (kostet sonst Geld)', async () => {
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await sendReply({ ...env, WHATSAPP_REPLIES: 'false' } as Env, '4915112345678', 'Hallo');
+    await sendReply({ ...env, WHATSAPP_REPLIES: undefined } as unknown as Env, '4915112345678', 'Hallo');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 
   it('schickt Text im Format der Cloud API an die eigene Nummer-ID', async () => {
     const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
