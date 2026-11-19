@@ -1,0 +1,9 @@
+node_modules/
+.wrangler/
+.dev.vars
+.env
+dist/
+*.log
+# DB-Exporte enthalten Nutzerdaten und gehoeren nie ins Repo
+*.sql.bak
+backup/
