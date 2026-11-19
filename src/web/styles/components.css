@@ -1661,3 +1661,22 @@ fieldset {
 .actions--single {
   grid-template-columns: 1fr;
 }
+
+/* ---------- Fußzeile ---------- */
+
+.footer {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.footer__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+
+.footer__note {
+  margin: 0;
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+}

@@ -42,9 +42,13 @@ export function Layout({ children }: { children: ComponentChildren }) {
       </main>
 
       <footer class="footer">
-        <Link href="/so-gehts">So funktioniert's</Link>
-        <Link href="/datenschutz">Datenschutz</Link>
-        {me?.role === 'admin' ? <Link href="/admin">Admin</Link> : null}
+        <nav class="footer__links" aria-label="Rechtliches">
+          <Link href="/so-gehts">So funktioniert's</Link>
+          <Link href="/datenschutz">Datenschutz</Link>
+          <Link href="/impressum">Impressum</Link>
+          {me?.role === 'admin' ? <Link href="/admin">Admin</Link> : null}
+        </nav>
+        <p class="footer__note">Privates Projekt, kein offizielles Angebot der Schule.</p>
       </footer>
 
       <nav class="tabbar" aria-label="Hauptnavigation">
