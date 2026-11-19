@@ -36,8 +36,8 @@
   // kommen per `wrangler secret put` bzw. lokal aus .dev.vars.
   "vars": {
     "NC_BASE_URL": "https://nextcloud-gyu.tuebingen.schule/nextcloud",
-    "REQUIRE_WHATSAPP": "true",
-    "WHATSAPP_NUMBER": "",
+    "REQUIRE_WHATSAPP": "false",
+    "WHATSAPP_NUMBER": "15551649845",
     "WHATSAPP_GRAPH_VERSION": "v27.0",
     "REQUIRE_QR": "true",
     "AI_MODEL": "claude-opus-5-5",
