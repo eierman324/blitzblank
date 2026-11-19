@@ -68,14 +68,19 @@ npm run deploy
 Optional:
 
 - **Foto-Prüfung mit Claude:** `npx wrangler secret put ANTHROPIC_API_KEY`. Modell über `AI_MODEL` in `wrangler.jsonc`. Ohne Schlüssel prüfen Admins bzw. Mitschüler.
-- **WhatsApp:** In Meta for Developers eine App mit WhatsApp Cloud API anlegen, Webhook-URL `https://blitzblank.eierman.cc/api/whatsapp/webhook` mit eigenem Verify-Token eintragen und das Feld `messages` abonnieren. Dann:
-  ```powershell
-  npx wrangler secret put WHATSAPP_VERIFY_TOKEN
-  npx wrangler secret put WHATSAPP_APP_SECRET
-  npx wrangler secret put WHATSAPP_ACCESS_TOKEN       # für die Antwort "Code bestätigt"
-  npx wrangler secret put WHATSAPP_PHONE_NUMBER_ID
-  ```
-  und `WHATSAPP_NUMBER` in `wrangler.jsonc` setzen. Solange WhatsApp nicht eingerichtet ist, läuft die Anmeldung nur über die Schul-Nextcloud.
+- **WhatsApp (Meta Cloud API, Graph v27.0):**
+  1. Auf developers.facebook.com eine App vom Typ „Business“ mit dem Produkt WhatsApp anlegen. Eigene Nummer unter WhatsApp → API Setup hinzufügen (darf noch nicht bei WhatsApp registriert sein, Bestätigung per SMS oder Anruf, Anzeigename nötig).
+  2. WhatsApp → Configuration: Callback-URL `https://blitzblank.eierman.cc/api/whatsapp/webhook`, Verify-Token = Wert von `WHATSAPP_VERIFY_TOKEN`, dann das Feld `messages` abonnieren.
+  3. App auf **Live** stellen (sonst kommen evtl. keine Webhooks). Datenschutz-URL: `https://blitzblank.eierman.cc/datenschutz`.
+  4. Dauerhaften Token erzeugen: business.facebook.com → Einstellungen → Systemnutzer → App und WhatsApp-Konto mit voller Kontrolle zuweisen → Token mit `business_management`, `whatsapp_business_messaging`, `whatsapp_business_management`.
+  5. Secrets setzen und `WHATSAPP_NUMBER` in `wrangler.jsonc` eintragen:
+     ```powershell
+     npx wrangler secret put WHATSAPP_VERIFY_TOKEN
+     npx wrangler secret put WHATSAPP_APP_SECRET         # App-Einstellungen → Allgemein → App-Geheimcode
+     npx wrangler secret put WHATSAPP_ACCESS_TOKEN       # für die Antwort "Code bestätigt"
+     npx wrangler secret put WHATSAPP_PHONE_NUMBER_ID    # WhatsApp → API Setup
+     ```
+  Solange WhatsApp nicht vollständig eingerichtet ist, läuft die Anmeldung nur über die Schul-Nextcloud. Antworten innerhalb von 24 Stunden nach einer Nachricht des Schülers sind ohne Vorlage erlaubt.
 
 Danach im Dashboard unter Workers → blitzblank → Settings → Build das Repo verbinden (Branch `main`, Build-Befehl `npm run build`), dann deployt jeder Merge automatisch.
 

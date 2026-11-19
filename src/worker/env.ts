@@ -10,7 +10,7 @@ export interface Env {
   REQUIRE_WHATSAPP: string;
   /** WhatsApp-Nummer für den wa.me-Link (nur Ziffern mit Ländervorwahl, z. B. 4915112345678). */
   WHATSAPP_NUMBER: string;
-  /** Graph-API-Version für Antworten per WhatsApp, z. B. "v21.0". */
+  /** Graph-API-Version für Antworten per WhatsApp, z. B. "v27.0". */
   WHATSAPP_GRAPH_VERSION: string;
   /** "true": Check-ins nur mit Schlüssel aus dem QR-Code an der Toilette. */
   REQUIRE_QR: string;
