@@ -48,6 +48,30 @@ export function ProfilePage() {
     }
   }
 
+  // Die Rangliste ist das Einzige, was auf Einwilligung beruht (Art. 6 Abs. 1 lit. a DSGVO).
+  // Unter 16 braucht die Einwilligung die Zustimmung der Eltern (Art. 8 DSGVO).
+  async function toggleLeaderboard(input: HTMLInputElement) {
+    const on = input.checked;
+    if (on) {
+      input.checked = false;
+      const ok = await dialog.confirm({
+        title: 'In der Rangliste zeigen?',
+        body: (
+          <>
+            <p>Dein Spitzname und deine Punkte sind dann für alle angemeldeten Nutzer sichtbar. Du kannst das jederzeit wieder ausschalten.</p>
+            <p>
+              <strong>Bist du unter 16?</strong> Dann frag bitte vorher deine Eltern, ob sie einverstanden sind.
+            </p>
+          </>
+        ),
+        confirmLabel: 'Ich bin 16+ oder meine Eltern sind einverstanden',
+        cancelLabel: 'Lieber nicht',
+      });
+      if (!ok) return;
+    }
+    await save({ leaderboardOptIn: on }, on ? 'Du bist jetzt in der Rangliste.' : 'Du bist nicht mehr in der Rangliste.');
+  }
+
   async function logout(all: boolean) {
     if (all) {
       const ok = await dialog.confirm({
@@ -148,7 +172,7 @@ export function ProfilePage() {
             type="checkbox"
             checked={me.leaderboardOptIn}
             disabled={saving || !me.nickname}
-            onChange={(e) => void save({ leaderboardOptIn: e.currentTarget.checked }, e.currentTarget.checked ? 'Du bist jetzt in der Rangliste.' : 'Du bist nicht mehr in der Rangliste.')}
+            onChange={(e) => void toggleLeaderboard(e.currentTarget)}
           />
           <span class="switch__track" aria-hidden="true" />
           <span>In der Rangliste zeigen{!me.nickname ? ' (erst Spitznamen speichern)' : ''}</span>
