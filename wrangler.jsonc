@@ -42,7 +42,7 @@
     // Nur empfangen, nie zurückschreiben
     "WHATSAPP_REPLIES": "false",
     "REQUIRE_QR": "true",
-    "AI_MODEL": "claude-opus-5-5",
+    "AI_MODEL": "claude-haiku-5-5",
     "PHOTO_RETENTION_DAYS": "30",
     // Saubermachen mit Vorher-/Nachher-Foto: vorerst ausgeschaltet
     "CLEANING_ENABLED": "false"
