@@ -124,8 +124,6 @@ export function ToiletSelect({
           <>
             <span class="muted">Ausgewählt:</span> <strong>{path.join(' · ')}</strong>
           </>
-        ) : toilets?.length ? (
-          <span class="muted">Tippe auf ein Feld.</span>
         ) : null}
       </p>
     </fieldset>

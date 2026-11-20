@@ -37,6 +37,12 @@ export function ReportPage() {
   return key ? <ProblemForm slug={slug} qrKey={key} /> : <ClosureForm initial={slug} />;
 }
 
+/** Zeichenzähler erst kurz vor der Grenze, sonst ist er nur Rauschen */
+function charsLeft(text: string): string | undefined {
+  const left = LIMITS.noteMaxLength - text.length;
+  return left <= 40 ? `Noch ${left} Zeichen.` : undefined;
+}
+
 /* ---------- Ohne QR-Code: Schließung melden ---------- */
 
 function ClosureForm({ initial }: { initial: string }) {
@@ -79,7 +85,7 @@ function ClosureForm({ initial }: { initial: string }) {
       <form key={formKey} class="form" onSubmit={(e) => void submit(e)}>
         <ToiletSelect id="toilet" label="Welche Toilette ist geschlossen?" value={toilet} onChange={setToilet} isDisabled={(t: ToiletSummary) => !t.isOpen} />
 
-        <Field label="Was ist los? (optional)" id="note" hint={`${note.length}/${LIMITS.noteMaxLength} Zeichen.`}>
+        <Field label="Was ist los? (optional)" id="note" hint={charsLeft(note)}>
           <input id="note" class="input" maxLength={LIMITS.noteMaxLength} value={note} onInput={(e) => setNote(e.currentTarget.value)} placeholder="z. B. abgeschlossen, Schild an der Tür" />
         </Field>
         <PhotoField label="Foto (optional)" hint="z. B. vom Schild an der Tür. Keine Personen." onChange={setPhotoId} />
@@ -205,7 +211,7 @@ function ProblemForm({ slug, qrKey }: { slug: string; qrKey: string }) {
           />
         ) : null}
 
-        <Field label="Notiz (optional)" id="note" hint={`${note.length}/${LIMITS.noteMaxLength} Zeichen. Keine Namen von Mitschülern.`}>
+        <Field label="Notiz (optional)" id="note" hint={charsLeft(note) ?? 'Keine Namen von Mitschülern.'}>
           <textarea id="note" class="input" rows={2} maxLength={LIMITS.noteMaxLength} value={note} onInput={(e) => setNote(e.currentTarget.value)} placeholder="z. B. hinterste Kabine" />
         </Field>
 

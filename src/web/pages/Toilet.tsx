@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import type { ActionResult, ReportView, ToiletDetail } from '../../shared/api';
 import { POINTS, REPORT_KIND_LABELS, type VisitRating } from '../../shared/rules';
-import { GenderIcon, IconBroom, IconCheck, IconFlag, IconQr } from '../components/icons';
+import { GenderIcon, IconBroom, IconCheck, IconDoor, IconFlag, IconQr } from '../components/icons';
 import { CONDITION_TEXT, LockIndicator } from '../components/LockIndicator';
 import { PhotoField } from '../components/PhotoField';
 import { Button, ButtonLink, Loading, Notice } from '../components/ui';
@@ -55,14 +55,14 @@ export function ToiletPage({ slug }: { slug: string }) {
         <div class="sign__text">
           <h1 class="sign__name">{toilet.name}</h1>
           <p class="sign__area">{toilet.area}</p>
+          <p class="sign__status">
+            {toilet.condition === 'gemeldet' && toilet.openReports === 0 ? 'Offen, wurde gerade als dreckig bewertet' : CONDITION_TEXT[toilet.condition]}
+            {!toilet.isOpen && toilet.statusNote ? `: ${toilet.statusNote}` : ''}
+            {toilet.lastCleanedAt ? `. Zuletzt geputzt ${relativeTime(toilet.lastCleanedAt)}` : ''}
+          </p>
         </div>
         <LockIndicator condition={toilet.condition} large />
       </header>
-      <p class="sign__status">
-        {toilet.condition === 'gemeldet' && toilet.openReports === 0 ? 'Offen, wurde gerade als dreckig bewertet' : CONDITION_TEXT[toilet.condition]}
-        {!toilet.isOpen && toilet.statusNote ? `: ${toilet.statusNote}` : '.'}
-        {toilet.lastCleanedAt ? ` Zuletzt geputzt ${relativeTime(toilet.lastCleanedAt)}.` : ''}
-      </p>
 
       <CheckIn slug={slug} qrKey={qrKey} requireQr={config?.requireQr ?? true} loggedIn={Boolean(me)} onDone={afterAction} />
 
@@ -80,22 +80,38 @@ export function ToiletPage({ slug }: { slug: string }) {
         </section>
       ) : null}
 
-      <StatusSwitch toilet={toilet} loggedIn={Boolean(me)} viaQr={Boolean(qrKey)} onDone={afterAction} />
-
-      {!qrKey ? (
-        <p class="hint-line">
-          <IconQr size={18} /> Dreckig, verstopft oder kein Papier? Das meldest du in der Toilette über den QR-Code innen an der Tür.
-        </p>
+      {/* Von außen: eine Karte statt vieler einzelner Hinweise */}
+      {!qrKey || !toilet.isOpen ? (
+        <section class="card-list" aria-label="Was du hier tun kannst">
+          {!qrKey ? (
+            <div class="card-row">
+              <span class="card-row__icon" aria-hidden="true">
+                <IconQr size={22} />
+              </span>
+              <div class="card-row__text">
+                <h2 class="card-row__title">Bist du in der Toilette?</h2>
+                <p class="card-row__body">
+                  Scanne den QR-Code innen an der Tür. Dann kannst du deinen Besuch eintragen (+{POINTS.visit + POINTS.visitRating}) und Probleme wie Dreck,
+                  Verstopfung oder fehlendes Papier melden.
+                </p>
+              </div>
+            </div>
+          ) : null}
+          <StatusSwitch toilet={toilet} loggedIn={Boolean(me)} viaQr={Boolean(qrKey)} onDone={afterAction} />
+        </section>
       ) : null}
 
       <section class="block" aria-labelledby="meldungen">
         <h2 id="meldungen">Offene Meldungen</h2>
-        {openReports.length === 0 ? <p class="muted">Keine. Wenn dir etwas auffällt, melde es.</p> : null}
-        <ul class="reports">
-          {openReports.map((r) => (
-            <ReportItem key={r.id} report={r} loggedIn={Boolean(me)} onDone={afterAction} />
-          ))}
-        </ul>
+        {openReports.length === 0 ? (
+          <p class="empty">Gerade ist hier nichts gemeldet.</p>
+        ) : (
+          <ul class="reports">
+            {openReports.map((r) => (
+              <ReportItem key={r.id} report={r} loggedIn={Boolean(me)} onDone={afterAction} />
+            ))}
+          </ul>
+        )}
         {me === null && openReports.length > 0 ? <p class="muted">Fotos und Notizen siehst du, wenn du angemeldet bist.</p> : null}
       </section>
 
@@ -174,14 +190,9 @@ function CheckIn({ slug, qrKey, requireQr, loggedIn, onDone }: { slug: string; q
     );
   }
 
+  // Ohne QR-Code erklärt die Karte unten, wie es geht
   const canCheckIn = !requireQr || Boolean(qrKey);
-  if (!canCheckIn) {
-    return (
-      <p class="hint-line">
-        <IconQr size={18} /> Warst du hier? Scanne den QR-Code innen an der Tür, um deinen Besuch einzutragen (+{POINTS.visit + POINTS.visitRating}).
-      </p>
-    );
-  }
+  if (!canCheckIn) return null;
   if (!loggedIn) {
     return (
       <section class="checkin">
@@ -252,14 +263,19 @@ function StatusSwitch({ toilet, loggedIn, viaQr, onDone }: { toilet: ToiletDetai
 
   const target = !toilet.isOpen;
   if (!open) {
-    return toilet.isOpen ? (
-      <Button variant="secondary" onClick={() => setOpen(true)}>
-        Als geschlossen melden
-      </Button>
-    ) : (
-      <button type="button" class="link-button" onClick={() => setOpen(true)}>
-        Ist wieder offen? Melden
-      </button>
+    return (
+      <div class="card-row">
+        <span class="card-row__icon" aria-hidden="true">
+          <IconDoor size={22} />
+        </span>
+        <div class="card-row__text">
+          <h2 class="card-row__title">{toilet.isOpen ? 'Abgeschlossen oder gesperrt?' : 'Wieder offen?'}</h2>
+          <p class="card-row__body">{toilet.isOpen ? 'Sag allen Bescheid, dann muss niemand umsonst hingehen.' : 'Wenn du siehst, dass man wieder reinkann.'}</p>
+        </div>
+        <Button variant="secondary" onClick={() => setOpen(true)}>
+          {toilet.isOpen ? 'Als geschlossen melden' : 'Als offen melden'}
+        </Button>
+      </div>
     );
   }
 
@@ -281,8 +297,8 @@ function StatusSwitch({ toilet, loggedIn, viaQr, onDone }: { toilet: ToiletDetai
   }
 
   return (
-    <form class="panel" onSubmit={(e) => void submit(e)}>
-      <h2>{target ? 'Wieder geöffnet melden' : 'Schließung melden'}</h2>
+    <form class="card-row card-row--form" onSubmit={(e) => void submit(e)}>
+      <h2 class="card-row__title">{target ? 'Wieder geöffnet melden' : 'Schließung melden'}</h2>
       {!target ? (
         <>
           <label class="field__label" for="status-note">

@@ -126,7 +126,7 @@ export function ProfilePage() {
           </div>
           <div>
             <dt>Platz</dt>
-            <dd>{me.rank ?? 'nicht in der Rangliste'}</dd>
+            <dd>{me.rank ?? '–'}</dd>
           </div>
           <div>
             <dt>Meldungen</dt>
@@ -158,7 +158,7 @@ export function ProfilePage() {
             void save({ nickname: nickname.trim() || null }, nickname.trim() ? 'Spitzname gespeichert.' : 'Spitzname entfernt.');
           }}
         >
-          <Field label="Spitzname" id="nickname" hint="Nicht dein echter Name. 3–20 Zeichen. Wer unpassende Namen wählt, wird zurückgesetzt.">
+          <Field label="Spitzname" id="nickname" hint="Nicht dein echter Name, 3–20 Zeichen. Unpassende Namen werden zurückgesetzt.">
             <div class="row">
               <input id="nickname" class="input" maxLength={20} value={nickname} onInput={(e) => setNickname(e.currentTarget.value)} autoComplete="off" />
               <Button type="submit" variant="secondary" busy={saving}>
@@ -182,7 +182,7 @@ export function ProfilePage() {
       <section class="block" aria-labelledby="verlauf">
         <h2 id="verlauf">Punkteverlauf</h2>
         {history === null ? <Loading /> : null}
-        {history?.length === 0 ? <p class="muted">Noch keine Punkte. Melde etwas, putze oder scanne einen QR-Code an einer Toilette.</p> : null}
+        {history?.length === 0 ? <p class="empty">Noch keine Punkte. Scanne den QR-Code in einer Toilette oder melde eine geschlossene.</p> : null}
         {history && history.length > 0 ? (
           <ul class="ledger">
             {history.map((h, i) => (
