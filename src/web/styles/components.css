@@ -44,6 +44,32 @@
   margin: 0 0 var(--space-2);
 }
 
+/* Gebäude als Wegweiser-Schild, darunter die Orte eingerückt am Ast */
+.area__title--building {
+  display: inline-block;
+  padding: 4px 12px;
+  background: var(--bar);
+  color: var(--bar-ink);
+  font-family: var(--font-sign);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border-radius: var(--radius-tile);
+}
+
+.area__place {
+  margin: 0 0 var(--space-3) 14px;
+  padding-left: var(--space-4);
+  border-left: 2px solid var(--grout);
+}
+
+.area__place-title {
+  font-family: var(--font-sign);
+  font-size: var(--t-lg);
+  font-weight: 600;
+  margin: 0 0 var(--space-2);
+}
+
 .doors {
   list-style: none;
   margin: 0;
@@ -1679,4 +1705,177 @@ fieldset {
   margin: 0;
   color: var(--ink-faint);
   font-size: var(--t-xs);
+}
+
+/* ---------- Toiletten-Auswahl als Baum (Wegweiser) ---------- */
+
+.toilet-tree {
+  gap: var(--space-2);
+}
+
+.tree,
+.tree__branch {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tree {
+  display: grid;
+  gap: var(--space-4);
+}
+
+/* Gebäude: dunkles Schild wie ein Wegweiser im Flur */
+.tree__building-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 4px 12px;
+  background: var(--bar);
+  color: var(--bar-ink);
+  font-family: var(--font-sign);
+  font-weight: 700;
+  font-size: var(--t-lg);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border-radius: var(--radius-tile);
+}
+
+/* Äste: je Ort ein Stück der senkrechten Linie und ein waagrechter Abzweig */
+.tree__branch {
+  display: grid;
+  gap: var(--space-3);
+  margin-left: 14px;
+  padding-top: var(--space-3);
+}
+
+.tree__place {
+  --tick: 15px;
+  position: relative;
+  display: grid;
+  gap: var(--space-1);
+  padding-left: var(--space-5);
+}
+
+.tree__place--bare {
+  --tick: 26px;
+}
+
+.tree__place::before,
+.tree__place::after {
+  content: '';
+  position: absolute;
+  left: 0;
+}
+
+.tree__place::before {
+  top: calc(-1 * var(--space-3));
+  bottom: calc(-1 * var(--space-3));
+  border-left: 2px solid var(--grout);
+}
+
+.tree__place:last-child::before {
+  bottom: auto;
+  height: calc(var(--space-3) + var(--tick) + 2px);
+}
+
+.tree__place::after {
+  top: var(--tick);
+  width: calc(var(--space-5) - 6px);
+  border-top: 2px solid var(--grout);
+}
+
+.tree__place-name {
+  font-family: var(--font-sign);
+  font-weight: 600;
+  font-size: var(--t-lg);
+  line-height: 1.5;
+}
+
+.tree__leaves {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--fuge);
+  background: var(--grout);
+  border: var(--fuge) solid var(--grout);
+  border-radius: var(--radius-tile);
+}
+
+.tree__leaf {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 48px;
+  padding: 6px var(--space-3);
+  background: var(--tile-raised);
+  cursor: pointer;
+}
+
+.tree__leaf:hover {
+  background: var(--leit-wash);
+}
+
+.tree__leaf:has(:focus-visible) {
+  box-shadow: var(--focus);
+  z-index: 1;
+}
+
+.tree__leaf--selected,
+.tree__leaf--selected:hover {
+  background: var(--leit);
+  color: var(--tile-raised);
+}
+
+.tree__icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-tile);
+  background: var(--ink);
+  color: var(--tile-raised);
+}
+
+.tree__leaf--selected .tree__icon {
+  background: var(--tile-raised);
+  color: var(--leit);
+}
+
+.tree__leaf-text {
+  display: grid;
+  min-width: 0;
+}
+
+.tree__leaf-name {
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.tree__state {
+  font-size: var(--t-xs);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.tree__state--gemeldet {
+  color: color-mix(in srgb, var(--hinweis) 55%, var(--ink));
+}
+
+.tree__state--kritisch,
+.tree__state--geschlossen {
+  color: var(--besetzt);
+}
+
+.tree__leaf--selected .tree__state {
+  color: inherit;
+}
+
+.tree__leaf--closed:not(.tree__leaf--selected) .tree__icon {
+  background: var(--ink-faint);
+}
+
+.tree__chosen {
+  margin: var(--space-1) 0 0;
+  min-height: 1.5em;
 }

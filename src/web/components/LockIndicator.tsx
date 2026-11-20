@@ -1,14 +1,14 @@
 /**
- * Der Schlossanzeiger einer Toilettentür (frei/besetzt) – hier für den Zustand der Toilette.
+ * Der Schlossanzeiger einer Toilettentür (offen/geschlossen) – hier für den Zustand der Toilette.
  * Farbe allein trägt nie die Information: es steht immer ein Wort dabei.
  */
 import type { ToiletCondition } from '../../shared/api';
 
 const LABELS: Record<ToiletCondition, string> = {
-  gut: 'Frei',
+  gut: 'Offen',
   gemeldet: 'Gemeldet',
   kritisch: 'Kritisch',
-  geschlossen: 'Zu',
+  geschlossen: 'Geschlossen',
 };
 
 export const CONDITION_TEXT: Record<ToiletCondition, string> = {
