@@ -48,7 +48,13 @@ export function Layout({ children }: { children: ComponentChildren }) {
           <Link href="/impressum">Impressum</Link>
           {me?.role === 'admin' ? <Link href="/admin">Admin</Link> : null}
         </nav>
-        <p class="footer__note">Privates Projekt, kein offizielles Angebot der Schule.</p>
+        <p class="footer__note">
+          Privates Projekt, kein offizielles Angebot der Schule. Gebaut von{' '}
+          <a href="https://eierman.cc" target="_blank" rel="noopener">
+            eierman
+          </a>
+          .
+        </p>
       </footer>
 
       <nav class="tabbar" aria-label="Hauptnavigation">
