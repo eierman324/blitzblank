@@ -15,7 +15,7 @@ import { aiEnabled, type Env } from '../env';
 import type { CleaningJudgement, ReportJudgement } from '../domain/decisions';
 import { photoBase64, signedPhotoUrl, type PhotoRow } from './photos';
 
-const DEFAULT_MODEL = 'claude-opus-5-5';
+const DEFAULT_MODEL = 'claude-haiku-5-5';
 
 const Confidence = z.enum(['niedrig', 'mittel', 'hoch']);
 
