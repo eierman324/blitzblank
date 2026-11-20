@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { ToiletSummary } from '../../shared/api';
 import { api } from '../lib/api';
-import { buildToiletTree, genderLabel, toiletPath } from '../lib/toiletTree';
+import { buildToiletTree, toiletPath, type TreePlace } from '../lib/toiletTree';
 import { GenderIcon } from './icons';
 
 /**
- * Auswahl der Toilette als Baum wie ein Wegweiser: Gebäude › Ort › Jungs/Mädchen.
- * Echte Radio-Buttons (unsichtbar), damit Tastatur, Screenreader und `required` funktionieren.
+ * Auswahl der Toilette als Übersichtsraster: Zeilen sind die Orte (nach Gebäude gruppiert),
+ * Spalten Jungs und Mädchen. Jede Zelle zeigt gleich den Zustand, alles ist auf einen Blick sichtbar.
+ * Darunter liegen echte Radio-Buttons, damit Tastatur, Screenreader und `required` funktionieren.
  */
 export function ToiletSelect({ value, onChange, id, label = 'Welche Toilette?' }: { value: string; onChange: (slug: string) => void; id: string; label?: string }) {
   const [toilets, setToilets] = useState<ToiletSummary[] | null>(null);
@@ -18,70 +19,98 @@ export function ToiletSelect({ value, onChange, id, label = 'Welche Toilette?' }
   const path = toilets && value ? toiletPath(toilets, value) : null;
   let first = true;
 
-  function leaf(t: ToiletSummary) {
+  function cell(t: ToiletSummary | undefined, fullName: string, wide = false) {
+    if (!t) return <span class="pick__cell pick__cell--none" aria-hidden="true" />;
     const isFirst = first;
     first = false;
-    const status = !t.isOpen ? 'Geschlossen' : t.condition === 'gut' ? null : t.condition === 'kritisch' ? 'Kritisch' : 'Gemeldet';
+    const state = !t.isOpen ? 'geschlossen' : t.condition;
+    const text = state === 'geschlossen' ? 'Geschlossen' : state === 'gut' ? 'Offen' : state === 'kritisch' ? 'Kritisch' : 'Gemeldet';
+    const selected = t.slug === value;
     return (
-      <label key={t.slug} class={`tree__leaf tree__leaf--${t.gender}${t.slug === value ? ' tree__leaf--selected' : ''}${t.isOpen ? '' : ' tree__leaf--closed'}`}>
+      <label key={t.slug} class={`pick__cell pick__cell--${state}${selected ? ' pick__cell--selected' : ''}${wide ? ' pick__cell--wide' : ''}`}>
         <input
           type="radio"
           name={id}
           id={isFirst ? id : undefined}
           value={t.slug}
-          checked={t.slug === value}
+          checked={selected}
           onChange={() => onChange(t.slug)}
           required={isFirst}
           class="visually-hidden"
         />
-        <span class="tree__icon" aria-hidden="true">
-          <GenderIcon gender={t.gender} size={22} />
-        </span>
-        <span class="tree__leaf-text">
-          <span class="tree__leaf-name">{genderLabel(t)}</span>
-          {status ? <span class={`tree__state tree__state--${t.isOpen ? t.condition : 'geschlossen'}`}>{status}</span> : null}
-        </span>
+        <span class="visually-hidden">{fullName}, </span>
+        {wide ? (
+          <span class="pick__wide-icon" aria-hidden="true">
+            <GenderIcon gender={t.gender} size={18} />
+          </span>
+        ) : null}
+        <span class="pick__dot" aria-hidden="true" />
+        <span class="pick__state">{text}</span>
+        {selected ? (
+          <svg class="pick__check" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        ) : null}
       </label>
     );
   }
 
+  function row(building: string, place: TreePlace, rowLabel: string, isBuildingRow: boolean) {
+    const jungs = place.toilets.find((t) => t.gender === 'jungs');
+    const maedchen = place.toilets.find((t) => t.gender === 'maedchen');
+    const others = place.toilets.filter((t) => t.gender === 'alle');
+    const prefix = isBuildingRow ? rowLabel : `${building} ${rowLabel}`;
+    return (
+      <div key={place.key} class={`pick__row${isBuildingRow ? ' pick__row--building' : ''}`} role="group" aria-label={prefix}>
+        <span class="pick__place">{rowLabel}</span>
+        {jungs || maedchen ? (
+          <>
+            {cell(jungs, `${prefix} Jungs`)}
+            {cell(maedchen, `${prefix} Mädchen`)}
+          </>
+        ) : null}
+        {others.map((t) => cell(t, `${prefix} ${t.name}`, true))}
+      </div>
+    );
+  }
+
   return (
-    <fieldset class="field toilet-tree">
+    <fieldset class="field pick">
       <legend class="field__label legend">{label}</legend>
       {toilets === null ? (
         <p class="muted">Lädt …</p>
       ) : toilets.length === 0 ? (
         <p class="muted">Keine Toiletten gefunden.</p>
       ) : (
-        <ul class="tree" role="list">
-          {tree.map((b) => (
-            <li key={b.label} class="tree__building">
-              <span class="tree__building-name">{b.label}</span>
-              <ul class="tree__branch" role="list">
-                {b.places.map((p) =>
-                  p.label === null ? (
-                    <li key={p.key} class="tree__place tree__place--bare">
-                      <div class="tree__leaves">{p.toilets.map(leaf)}</div>
-                    </li>
-                  ) : (
-                    <li key={p.key} class="tree__place">
-                      <span class="tree__place-name">{p.label}</span>
-                      <div class="tree__leaves">{p.toilets.map(leaf)}</div>
-                    </li>
-                  ),
-                )}
-              </ul>
-            </li>
-          ))}
-        </ul>
+        <div class="pick__grid">
+          <div class="pick__head" aria-hidden="true">
+            <span />
+            <span class="pick__col">
+              <GenderIcon gender="jungs" size={20} /> Jungs
+            </span>
+            <span class="pick__col">
+              <GenderIcon gender="maedchen" size={20} /> Mädchen
+            </span>
+          </div>
+          {tree.map((b) =>
+            b.places.length === 1 && b.places[0]!.label === null ? (
+              row(b.label, b.places[0]!, b.label, true)
+            ) : (
+              <div key={b.label} class="pick__building" role="group" aria-label={b.label}>
+                <span class="pick__building-name">{b.label}</span>
+                {b.places.map((p) => row(b.label, p, p.label ?? b.label, p.label === null))}
+              </div>
+            ),
+          )}
+        </div>
       )}
-      <p class="tree__chosen" aria-live="polite">
+      <p class="pick__chosen" aria-live="polite">
         {path ? (
           <>
-            <span class="muted">Ausgewählt:</span> <strong>{path.join(' › ')}</strong>
+            <span class="muted">Ausgewählt:</span> <strong>{path.join(' · ')}</strong>
           </>
         ) : toilets?.length ? (
-          <span class="muted">Tippe auf Jungs oder Mädchen.</span>
+          <span class="muted">Tippe auf ein Feld.</span>
         ) : null}
       </p>
     </fieldset>

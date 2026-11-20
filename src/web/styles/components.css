@@ -44,7 +44,7 @@
   margin: 0 0 var(--space-2);
 }
 
-/* Gebäude als Wegweiser-Schild, darunter die Orte eingerückt am Ast */
+/* Gebäude als Wegweiser-Schild, darunter die Orte */
 .area__title--building {
   display: inline-block;
   padding: 4px 12px;
@@ -58,9 +58,7 @@
 }
 
 .area__place {
-  margin: 0 0 var(--space-3) 14px;
-  padding-left: var(--space-4);
-  border-left: 2px solid var(--grout);
+  margin: 0 0 var(--space-4);
 }
 
 .area__place-title {
@@ -1707,175 +1705,187 @@ fieldset {
   font-size: var(--t-xs);
 }
 
-/* ---------- Toiletten-Auswahl als Baum (Wegweiser) ---------- */
+/* ---------- Toiletten-Auswahl: Übersichtsraster (Orte × Jungs/Mädchen) ---------- */
 
-.toilet-tree {
+.pick {
   gap: var(--space-2);
 }
 
-.tree,
-.tree__branch {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.tree {
+.pick__grid {
+  --pick-cols: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr);
   display: grid;
-  gap: var(--space-4);
-}
-
-/* Gebäude: dunkles Schild wie ein Wegweiser im Flur */
-.tree__building-name {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 4px 12px;
-  background: var(--bar);
-  color: var(--bar-ink);
-  font-family: var(--font-sign);
-  font-weight: 700;
-  font-size: var(--t-lg);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  border-radius: var(--radius-tile);
-}
-
-/* Äste: je Ort ein Stück der senkrechten Linie und ein waagrechter Abzweig */
-.tree__branch {
-  display: grid;
-  gap: var(--space-3);
-  margin-left: 14px;
-  padding-top: var(--space-3);
-}
-
-.tree__place {
-  --tick: 15px;
-  position: relative;
-  display: grid;
-  gap: var(--space-1);
-  padding-left: var(--space-5);
-}
-
-.tree__place--bare {
-  --tick: 26px;
-}
-
-.tree__place::before,
-.tree__place::after {
-  content: '';
-  position: absolute;
-  left: 0;
-}
-
-.tree__place::before {
-  top: calc(-1 * var(--space-3));
-  bottom: calc(-1 * var(--space-3));
-  border-left: 2px solid var(--grout);
-}
-
-.tree__place:last-child::before {
-  bottom: auto;
-  height: calc(var(--space-3) + var(--tick) + 2px);
-}
-
-.tree__place::after {
-  top: var(--tick);
-  width: calc(var(--space-5) - 6px);
-  border-top: 2px solid var(--grout);
-}
-
-.tree__place-name {
-  font-family: var(--font-sign);
-  font-weight: 600;
-  font-size: var(--t-lg);
-  line-height: 1.5;
-}
-
-.tree__leaves {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
   gap: var(--fuge);
   background: var(--grout);
   border: var(--fuge) solid var(--grout);
   border-radius: var(--radius-tile);
+  overflow: hidden;
 }
 
-.tree__leaf {
+.pick__head,
+.pick__row {
+  display: grid;
+  grid-template-columns: var(--pick-cols);
+  gap: var(--fuge);
+}
+
+.pick__head > span {
+  background: var(--tile);
+}
+
+.pick__col {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  min-height: 48px;
-  padding: 6px var(--space-3);
-  background: var(--tile-raised);
-  cursor: pointer;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 4px;
+  font-family: var(--font-sign);
+  font-weight: 700;
+  font-size: var(--t-md);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
 }
 
-.tree__leaf:hover {
+.pick__building {
+  display: grid;
+  gap: var(--fuge);
+}
+
+.pick__building-name {
+  padding: 4px var(--space-3);
+  background: var(--bar);
+  color: var(--bar-ink);
+  font-family: var(--font-sign);
+  font-weight: 700;
+  font-size: var(--t-md);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.pick__place {
+  display: flex;
+  align-items: center;
+  padding: 6px var(--space-3);
+  background: var(--tile-raised);
+  font-family: var(--font-sign);
+  font-weight: 600;
+  font-size: var(--t-lg);
+  line-height: 1.1;
+}
+
+/* Gebäude ohne Unterteilung (Altbau): Name direkt in der Zeile, wie ein Gebäudeschild */
+.pick__row--building .pick__place {
+  background: var(--bar);
+  color: var(--bar-ink);
+  font-weight: 700;
+  font-size: var(--t-md);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.pick__cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 52px;
+  padding: 6px;
+  background: var(--tile-raised);
+  border-bottom: 4px solid var(--frei);
+  cursor: pointer;
+  font-weight: 600;
+  font-size: var(--t-sm);
+}
+
+.pick__cell--wide {
+  grid-column: span 2;
+}
+
+.pick__cell--none {
+  background: var(--tile);
+  border-bottom: none;
+  cursor: default;
+}
+
+.pick__cell:hover {
   background: var(--leit-wash);
 }
 
-.tree__leaf:has(:focus-visible) {
+.pick__cell:has(:focus-visible) {
   box-shadow: var(--focus);
   z-index: 1;
 }
 
-.tree__leaf--selected,
-.tree__leaf--selected:hover {
+.pick__dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--frei);
+}
+
+.pick__state {
+  color: var(--frei);
+}
+
+.pick__cell--gemeldet {
+  border-bottom-color: var(--hinweis);
+}
+
+.pick__cell--gemeldet .pick__dot {
+  background: var(--hinweis);
+}
+
+.pick__cell--gemeldet .pick__state {
+  color: color-mix(in srgb, var(--hinweis) 55%, var(--ink));
+}
+
+.pick__cell--kritisch,
+.pick__cell--geschlossen {
+  border-bottom-color: var(--besetzt);
+}
+
+.pick__cell--kritisch .pick__dot,
+.pick__cell--geschlossen .pick__dot {
+  background: var(--besetzt);
+}
+
+.pick__cell--kritisch .pick__state,
+.pick__cell--geschlossen .pick__state {
+  color: var(--besetzt);
+}
+
+.pick__cell--selected,
+.pick__cell--selected:hover {
   background: var(--leit);
   color: var(--tile-raised);
 }
 
-.tree__icon {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-tile);
-  background: var(--ink);
-  color: var(--tile-raised);
-}
-
-.tree__leaf--selected .tree__icon {
-  background: var(--tile-raised);
-  color: var(--leit);
-}
-
-.tree__leaf-text {
-  display: grid;
-  min-width: 0;
-}
-
-.tree__leaf-name {
-  font-weight: 600;
-  line-height: 1.2;
-}
-
-.tree__state {
-  font-size: var(--t-xs);
-  font-weight: 600;
-  line-height: 1.2;
-}
-
-.tree__state--gemeldet {
-  color: color-mix(in srgb, var(--hinweis) 55%, var(--ink));
-}
-
-.tree__state--kritisch,
-.tree__state--geschlossen {
-  color: var(--besetzt);
-}
-
-.tree__leaf--selected .tree__state {
+.pick__cell--selected .pick__state {
   color: inherit;
 }
 
-.tree__leaf--closed:not(.tree__leaf--selected) .tree__icon {
-  background: var(--ink-faint);
+.pick__cell--selected .pick__dot {
+  box-shadow: 0 0 0 2px var(--tile-raised);
 }
 
-.tree__chosen {
+.pick__check {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+
+.pick__wide-icon {
+  display: inline-flex;
+}
+
+.pick__chosen {
   margin: var(--space-1) 0 0;
   min-height: 1.5em;
+}
+
+@media (max-width: 360px) {
+  .pick__state {
+    font-size: var(--t-xs);
+  }
 }
