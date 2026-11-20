@@ -1,19 +1,28 @@
 import type { ComponentChildren } from 'preact';
+import { needsHomeScreen } from '../lib/pwa';
 import { Link, useLocation } from '../lib/router';
 import { useSession } from '../lib/session';
-import { IconBroom, IconFlag, IconHome, IconTrophy, IconUser } from './icons';
+import { IconBroom, IconFlag, IconHome, IconQr, IconTrophy, IconUser } from './icons';
+import { InstallGate } from './InstallGate';
 
 const NAV = [
   { href: '/', label: 'Übersicht', icon: IconHome, match: (p: string) => p === '/' || p.startsWith('/t/') },
+  { href: '/scannen', label: 'Scannen', icon: IconQr, match: (p: string) => p.startsWith('/scannen') },
   { href: '/melden', label: 'Melden', icon: IconFlag, match: (p: string) => p.startsWith('/melden') },
   { href: '/putzen', label: 'Putzen', icon: IconBroom, match: (p: string) => p.startsWith('/putzen'), cleaning: true },
   { href: '/rangliste', label: 'Rangliste', icon: IconTrophy, match: (p: string) => p.startsWith('/rangliste') },
   { href: '/profil', label: 'Profil', icon: IconUser, match: (p: string) => p.startsWith('/profil') || p.startsWith('/anmelden') || p.startsWith('/admin') },
 ];
 
+/** Diese Seiten sind auch im Handy-Browser lesbar (Rechtliches und Infos). */
+const OPEN_IN_BROWSER = ['/datenschutz', '/impressum', '/transparenz', '/fragen', '/so-gehts'];
+
 export function Layout({ children }: { children: ComponentChildren }) {
   const { path } = useLocation();
   const { me, config } = useSession();
+  // Auf dem Handy nur als Web-App vom Home-Bildschirm
+  const browserOnPhone = needsHomeScreen();
+  const gate = browserOnPhone && !OPEN_IN_BROWSER.includes(path);
   // Putzen erst zeigen, wenn die Einstellungen geladen sind und es eingeschaltet ist
   const nav = NAV.filter((n) => !n.cleaning || config?.cleaningEnabled === true);
 
@@ -26,7 +35,7 @@ export function Layout({ children }: { children: ComponentChildren }) {
         <Link href="/" class="wordmark" aria-label="Blitzblank – zur Übersicht">
           <span class="wordmark__plate">Blitzblank</span>
         </Link>
-        {me ? (
+        {browserOnPhone ? null : me ? (
           <Link href="/profil" class="points-pill" aria-label={`${me.points.total} ${me.points.total === 1 ? 'Punkt' : 'Punkte'}, zum Profil`}>
             <strong>{me.points.total}</strong> {me.points.total === 1 ? 'Punkt' : 'Punkte'}
           </Link>
@@ -38,7 +47,7 @@ export function Layout({ children }: { children: ComponentChildren }) {
       </header>
 
       <main id="inhalt" class="content" tabIndex={-1}>
-        {children}
+        {gate ? <InstallGate /> : children}
       </main>
 
       <footer class="footer">
@@ -58,7 +67,7 @@ export function Layout({ children }: { children: ComponentChildren }) {
         </p>
       </footer>
 
-      <nav class="tabbar" aria-label="Hauptnavigation">
+      <nav class="tabbar" aria-label="Hauptnavigation" hidden={browserOnPhone}>
         {nav.map(({ href, label, icon: Icon, match }) => (
           <Link key={href} href={href} class="tabbar__item" aria-current={match(path) ? 'page' : undefined}>
             <Icon size={24} />

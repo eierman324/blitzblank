@@ -15,12 +15,14 @@ import { PrivacyPage } from './pages/Privacy';
 import { ProfilePage } from './pages/Profile';
 import { QrSheetPage } from './pages/QrSheet';
 import { ReportPage } from './pages/Report';
+import { ScanPage } from './pages/Scan';
 import { RulesPage } from './pages/Rules';
 import { ToiletPage } from './pages/Toilet';
 import { TransparencyPage } from './pages/Transparency';
 
 const TITLES: [string, string][] = [
   ['/melden', 'Problem melden'],
+  ['/scannen', 'QR-Code scannen'],
   ['/putzen', 'Saubermachen'],
   ['/rangliste', 'Rangliste'],
   ['/profil', 'Profil'],
@@ -48,6 +50,7 @@ function Routes() {
   if (path === '/') page = <HomePage />;
   else if (toilet) page = <ToiletPage slug={toilet.slug!} />;
   else if (path === '/melden') page = <ReportPage />;
+  else if (path === '/scannen') page = <ScanPage />;
   else if (path === '/putzen') page = <CleanPage />;
   else if (path === '/rangliste') page = <LeaderboardPage />;
   else if (path === '/profil') page = <ProfilePage />;

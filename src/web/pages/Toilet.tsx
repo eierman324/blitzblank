@@ -95,6 +95,9 @@ export function ToiletPage({ slug }: { slug: string }) {
                   Verstopfung oder fehlendes Papier melden.
                 </p>
               </div>
+              <ButtonLink href="/scannen" variant="secondary">
+                QR-Code scannen
+              </ButtonLink>
             </div>
           ) : null}
           <StatusSwitch toilet={toilet} loggedIn={Boolean(me)} viaQr={Boolean(qrKey)} onDone={afterAction} />

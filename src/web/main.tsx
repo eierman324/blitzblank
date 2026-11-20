@@ -7,6 +7,8 @@ import './styles/tokens.css';
 import './styles/base.css';
 import './styles/components.css';
 
+// Früh laden: fängt den Installations-Dialog von Chrome ab, bevor er verloren geht
+import './lib/pwa';
 import { render } from 'preact';
 import { App } from './app';
 

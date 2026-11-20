@@ -108,3 +108,27 @@ export function GenderIcon({ gender, size }: { gender: 'jungs' | 'maedchen' | 'a
   if (gender === 'maedchen') return <IconMaedchen size={size} />;
   return <IconAlle size={size} />;
 }
+
+/** Teilen-Symbol wie in Safari (Kasten mit Pfeil nach oben) */
+export const IconShare = (p: P) => (
+  <Svg {...p}>
+    <path d="M12 2l4.5 4.5-1.4 1.4L13 5.8V15h-2V5.8L8.9 7.9 7.5 6.5z" />
+    <path d="M5 10h4v2H7v8h10v-8h-2v-2h4v12H5z" />
+  </Svg>
+);
+
+/** „Zum Home-Bildschirm“: Plus im Quadrat */
+export const IconAddBox = (p: P) => (
+  <Svg {...p}>
+    <path d="M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zm1 2v14h14V5zm6 3h2v3h3v2h-3v3h-2v-3H8v-2h3z" />
+  </Svg>
+);
+
+/** Drei Punkte übereinander (Chrome-Menü) */
+export const IconMore = (p: P) => (
+  <Svg {...p}>
+    <circle cx="12" cy="5" r="2" />
+    <circle cx="12" cy="12" r="2" />
+    <circle cx="12" cy="19" r="2" />
+  </Svg>
+);

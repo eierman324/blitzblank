@@ -3,9 +3,12 @@
   "short_name": "Blitzblank",
   "description": "Welche Schultoilette ist offen und sauber? Probleme melden und Punkte sammeln.",
   "lang": "de",
+  "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "launch_handler": { "client_mode": ["navigate-existing", "auto"] },
+  "handle_links": "preferred",
   "background_color": "#eef3f2",
   "theme_color": "#14262b",
   "icons": [
@@ -13,5 +16,8 @@
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
     { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ],
-  "shortcuts": [{ "name": "Problem melden", "url": "/melden", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }]
+  "shortcuts": [
+    { "name": "QR-Code scannen", "url": "/scannen", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Geschlossene Toilette melden", "url": "/melden", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
+  ]
 }

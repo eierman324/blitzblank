@@ -30,3 +30,17 @@ export function qrKeyFor(slug: string): string | null {
   if (!entry || typeof entry.key !== 'string' || Date.now() - entry.at > VALID_MS) return null;
   return entry.key;
 }
+
+/** Nur Blitzblank-Toiletten-Codes annehmen: gleiche Seite, Pfad /t/… */
+export function toiletPathFromQr(raw: string, origin: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(raw.trim(), origin);
+  } catch {
+    return null;
+  }
+  const own = new URL(origin);
+  if (url.host !== own.host) return null;
+  if (!/^\/t\/[a-z0-9-]+$/.test(url.pathname)) return null;
+  return url.pathname + url.search;
+}
