@@ -267,8 +267,8 @@
 }
 
 .sign__status {
-  margin: var(--space-3) 0 var(--space-4);
-  font-size: var(--t-lg);
+  margin: var(--space-1) 0 0;
+  font-weight: 600;
 }
 
 @media (max-width: 420px) {
@@ -280,6 +280,7 @@
     grid-column: 1 / -1;
     flex-direction: row;
     justify-self: start;
+    gap: var(--space-2);
   }
 
   .sign__pict {
@@ -1886,8 +1887,11 @@ fieldset {
 }
 
 .pick__chosen {
-  margin: var(--space-1) 0 0;
-  min-height: 1.5em;
+  margin: 0;
+}
+
+.pick__chosen:empty {
+  display: none;
 }
 
 @media (max-width: 360px) {
@@ -1944,4 +1948,121 @@ fieldset {
   align-items: center;
   gap: var(--space-2);
   margin-top: 0;
+}
+
+/* ---------- Toilettenseite: Karte mit dem, was man von hier aus tun kann ---------- */
+
+.card-list {
+  display: grid;
+  gap: var(--fuge);
+  margin: var(--space-4) 0;
+  background: var(--grout);
+  border: var(--fuge) solid var(--grout);
+  border-radius: var(--radius-tile);
+}
+
+.card-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: start;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-4);
+  background: var(--tile-raised);
+}
+
+.card-row__icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-tile);
+  background: var(--ink);
+  color: var(--tile-raised);
+}
+
+.card-row__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.card-row > .btn {
+  align-self: center;
+}
+
+.card-row__title {
+  margin: 0;
+  font-size: var(--t-lg);
+  line-height: 1.2;
+}
+
+.card-row__body {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: var(--t-sm);
+}
+
+.card-row.card-row--form {
+  grid-template-columns: 1fr;
+  align-items: stretch;
+  gap: var(--space-2);
+}
+
+@media (max-width: 520px) {
+  .card-row {
+    grid-template-columns: auto 1fr;
+  }
+
+  .card-row > .btn {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---------- Einheitliches Abstandsraster ----------
+ * Seiten stapeln ihre Teile mit genau einem Abstand. Teile bringen keine eigenen
+ * Außenabstände mit, und innerhalb von Flächen gilt ein kleinerer, ebenso fester Abstand.
+ */
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.content > * {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+/* Abschnitte direkt nach einem Seitenteil: etwas mehr Luft als zwischen Karten */
+.content > .block {
+  padding-top: var(--space-2);
+}
+
+.block > *,
+.panel > *,
+.checkin > *,
+.gate > * {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.block > * + *,
+.panel > * + *,
+.checkin > * + *,
+.gate > * + * {
+  margin-top: var(--space-3);
+}
+
+details.block > summary + * {
+  margin-top: var(--space-2);
+}
+
+/* Leerer Zustand: überall gleich, statt loser grauer Sätze */
+.empty {
+  padding: var(--space-4);
+  border: var(--fuge) dashed var(--grout);
+  border-radius: var(--radius-tile);
+  color: var(--ink-soft);
+  text-align: center;
 }

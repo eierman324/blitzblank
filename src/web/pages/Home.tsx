@@ -89,7 +89,7 @@ export function HomePage() {
 
       {me === null ? (
         <Notice>
-          <Link href="/anmelden">Melde dich an</Link>, um Probleme zu melden, Toiletten sauber zu machen und Punkte zu sammeln.
+          <Link href="/anmelden">Melde dich an</Link>, um Toiletten zu melden und Punkte zu sammeln.
         </Notice>
       ) : null}
 

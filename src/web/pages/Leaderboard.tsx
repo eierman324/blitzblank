@@ -35,16 +35,17 @@ export function LeaderboardPage() {
         ))}
       </div>
 
-      {board?.me && !board.me.optedIn ? (
+      {board?.me && !board.me.optedIn && board.me.points > 0 ? (
         <Notice>
-          Du hast in diesem Zeitraum {board.me.points} Punkte. Willst du in der Rangliste auftauchen? <Link href="/profil">Spitznamen festlegen</Link>
+          Du hast in diesem Zeitraum {board.me.points} {board.me.points === 1 ? 'Punkt' : 'Punkte'}. <Link href="/profil">Im Profil</Link> kannst du dich in die
+          Rangliste eintragen.
         </Notice>
       ) : null}
 
       {error ? <Notice tone="error">{error}</Notice> : null}
       {!board && !error ? <Loading /> : null}
 
-      {board && board.entries.length === 0 ? <p class="muted">Noch niemand mit Punkten in diesem Zeitraum. Du könntest der oder die Erste sein.</p> : null}
+      {board && board.entries.length === 0 ? <p class="empty">Noch niemand mit Punkten in diesem Zeitraum. Du könntest der oder die Erste sein.</p> : null}
 
       {board && board.entries.length > 0 ? (
         <ol class="ranking">
