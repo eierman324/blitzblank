@@ -10,12 +10,16 @@ import { useDialog } from '../lib/dialog';
 import { errorText } from '../lib/errors';
 import { dateTime, relativeTime } from '../lib/format';
 import { Link, navigate, useLocation } from '../lib/router';
+import { qrKeyFor, rememberQr } from '../lib/qr';
 import { useSession } from '../lib/session';
 
 export function ToiletPage({ slug }: { slug: string }) {
   const { me, config, refresh } = useSession();
   const { query } = useLocation();
-  const qrKey = query.get('k');
+  // QR-Schlüssel aus der Adresse merken; nach dem Eintragen verschwindet er aus der URL
+  const urlKey = query.get('k');
+  if (urlKey) rememberQr(slug, urlKey);
+  const qrKey = urlKey ?? qrKeyFor(slug);
   const [toilet, setToilet] = useState<ToiletDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -62,18 +66,27 @@ export function ToiletPage({ slug }: { slug: string }) {
 
       <CheckIn slug={slug} qrKey={qrKey} requireQr={config?.requireQr ?? true} loggedIn={Boolean(me)} onDone={afterAction} />
 
-      <section class={`actions${config?.cleaningEnabled ? '' : ' actions--single'}`} aria-label="Aktionen">
-        <ButtonLink href={`/melden?t=${slug}`}>
-          <IconFlag size={20} /> Problem melden
-        </ButtonLink>
-        {config?.cleaningEnabled ? (
-          <ButtonLink href={`/putzen?t=${slug}`} variant="secondary">
-            <IconBroom size={20} /> Saubermachen
+      {/* Probleme meldet nur, wer drin ist (QR-Code innen an der Tür); „geschlossen“ nur von außen */}
+      {qrKey ? (
+        <section class={`actions${config?.cleaningEnabled ? '' : ' actions--single'}`} aria-label="Aktionen">
+          <ButtonLink href={`/melden?t=${slug}`}>
+            <IconFlag size={20} /> Problem melden
           </ButtonLink>
-        ) : null}
-      </section>
+          {config?.cleaningEnabled ? (
+            <ButtonLink href={`/putzen?t=${slug}`} variant="secondary">
+              <IconBroom size={20} /> Saubermachen
+            </ButtonLink>
+          ) : null}
+        </section>
+      ) : null}
 
-      <StatusSwitch toilet={toilet} loggedIn={Boolean(me)} onDone={afterAction} />
+      <StatusSwitch toilet={toilet} loggedIn={Boolean(me)} viaQr={Boolean(qrKey)} onDone={afterAction} />
+
+      {!qrKey ? (
+        <p class="hint-line">
+          <IconQr size={18} /> Dreckig, verstopft oder kein Papier? Das meldest du in der Toilette über den QR-Code innen an der Tür.
+        </p>
+      ) : null}
 
       <section class="block" aria-labelledby="meldungen">
         <h2 id="meldungen">Offene Meldungen</h2>
@@ -165,7 +178,7 @@ function CheckIn({ slug, qrKey, requireQr, loggedIn, onDone }: { slug: string; q
   if (!canCheckIn) {
     return (
       <p class="hint-line">
-        <IconQr size={18} /> Warst du hier? Scanne den QR-Code an der Tür, um deinen Besuch einzutragen (+{POINTS.visit + POINTS.visitRating}).
+        <IconQr size={18} /> Warst du hier? Scanne den QR-Code innen an der Tür, um deinen Besuch einzutragen (+{POINTS.visit + POINTS.visitRating}).
       </p>
     );
   }
@@ -226,7 +239,7 @@ function CheckIn({ slug, qrKey, requireQr, loggedIn, onDone }: { slug: string; q
   );
 }
 
-function StatusSwitch({ toilet, loggedIn, onDone }: { toilet: ToiletDetail; loggedIn: boolean; onDone: () => void }) {
+function StatusSwitch({ toilet, loggedIn, viaQr, onDone }: { toilet: ToiletDetail; loggedIn: boolean; viaQr: boolean; onDone: () => void }) {
   const dialog = useDialog();
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState('');
@@ -234,12 +247,18 @@ function StatusSwitch({ toilet, loggedIn, onDone }: { toilet: ToiletDetail; logg
   const [busy, setBusy] = useState(false);
 
   if (!loggedIn) return null;
+  // Wer per QR-Code drin ist, kann sie nicht als geschlossen melden (der Code hängt innen)
+  if (viaQr && toilet.isOpen) return null;
 
   const target = !toilet.isOpen;
   if (!open) {
-    return (
+    return toilet.isOpen ? (
+      <Button variant="secondary" onClick={() => setOpen(true)}>
+        Als geschlossen melden
+      </Button>
+    ) : (
       <button type="button" class="link-button" onClick={() => setOpen(true)}>
-        {toilet.isOpen ? 'Diese Toilette ist abgeschlossen? Melden' : 'Ist wieder offen? Melden'}
+        Ist wieder offen? Melden
       </button>
     );
   }

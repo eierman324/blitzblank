@@ -1811,6 +1811,12 @@ fieldset {
   background: var(--leit-wash);
 }
 
+.pick__cell--disabled,
+.pick__cell--disabled:hover {
+  cursor: not-allowed;
+  background: var(--tile);
+}
+
 .pick__cell:has(:focus-visible) {
   box-shadow: var(--focus);
   z-index: 1;
@@ -1888,4 +1894,54 @@ fieldset {
   .pick__state {
     font-size: var(--t-xs);
   }
+}
+
+/* ---------- Melden per QR-Code: „Du bist hier“ ---------- */
+
+.here {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background: var(--tile-raised);
+  border: var(--fuge) solid var(--grout);
+  border-left: 6px solid var(--leit);
+  border-radius: var(--radius-tile);
+}
+
+.here__pict {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-tile);
+  background: var(--ink);
+  color: var(--tile-raised);
+}
+
+.here__text {
+  display: grid;
+}
+
+.here__label {
+  font-size: var(--t-sm);
+  color: var(--ink-soft);
+}
+
+.here__name {
+  font-family: var(--font-sign);
+  font-size: var(--t-xl);
+  line-height: 1.1;
+}
+
+.qr-hint {
+  margin-top: var(--space-5);
+}
+
+.qr-hint h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: 0;
 }
