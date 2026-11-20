@@ -6,6 +6,7 @@ import { api } from '../lib/api';
 import { errorText } from '../lib/errors';
 import { Link } from '../lib/router';
 import { useSession } from '../lib/session';
+import { buildToiletTree } from '../lib/toiletTree';
 
 type Filter = 'alle' | 'jungs' | 'maedchen';
 const FILTER_KEY = 'bb.filter';
@@ -50,11 +51,7 @@ export function HomePage() {
   }
 
   const visible = useMemo(() => (toilets ?? []).filter((t) => filter === 'alle' || t.gender === filter || t.gender === 'alle'), [toilets, filter]);
-  const groups = useMemo(() => {
-    const map = new Map<string, ToiletSummary[]>();
-    for (const t of visible) map.set(t.area, [...(map.get(t.area) ?? []), t]);
-    return [...map.entries()];
-  }, [visible]);
+  const tree = useMemo(() => buildToiletTree(visible), [visible]);
 
   const open = visible.filter((t) => t.isOpen).length;
   const clean = visible.filter((t) => t.condition === 'gut').length;
@@ -99,16 +96,21 @@ export function HomePage() {
       {error ? <Notice tone="error">{error}</Notice> : null}
       {toilets === null && !error ? <Loading /> : null}
 
-      {groups.map(([area, list]) => (
-        <section key={area} class="area" aria-label={area}>
-          <h2 class="area__title">{area}</h2>
-          <ul class="doors">
-            {list.map((t) => (
-              <li key={t.slug}>
-                <DoorSign toilet={t} />
-              </li>
-            ))}
-          </ul>
+      {tree.map((b) => (
+        <section key={b.label} class="area" aria-label={b.label}>
+          <h2 class="area__title area__title--building">{b.label}</h2>
+          {b.places.map((p) => (
+            <div key={p.key} class={p.label ? 'area__place' : undefined}>
+              {p.label ? <h3 class="area__place-title">{p.label}</h3> : null}
+              <ul class="doors">
+                {p.toilets.map((t) => (
+                  <li key={t.slug}>
+                    <DoorSign toilet={t} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
         </section>
       ))}
 

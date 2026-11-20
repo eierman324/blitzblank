@@ -78,9 +78,7 @@ export function ReportPage() {
         Problem melden
       </PageTitle>
       <form key={formKey} class="form" onSubmit={(e) => void submit(e)}>
-        <Field label="Welche Toilette?" id="toilet">
-          <ToiletSelect id="toilet" value={toilet} onChange={setToilet} />
-        </Field>
+        <ToiletSelect id="toilet" value={toilet} onChange={setToilet} />
 
         <fieldset>
           <legend class="field__label legend">Was ist los?</legend>

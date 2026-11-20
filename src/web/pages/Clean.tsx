@@ -89,9 +89,7 @@ export function CleanPage() {
       </aside>
 
       <form key={formKey} class="form" onSubmit={(e) => void submit(e)}>
-        <Field label="Welche Toilette?" id="toilet">
-          <ToiletSelect id="toilet" value={toilet} onChange={setToilet} />
-        </Field>
+        <ToiletSelect id="toilet" value={toilet} onChange={setToilet} />
 
         <ol class="steps">
           <li class={`step${beforeId ? ' step--done' : ''}`}>

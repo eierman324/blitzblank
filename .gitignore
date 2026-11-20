@@ -7,3 +7,4 @@ dist/
 # DB-Exporte enthalten Nutzerdaten und gehoeren nie ins Repo
 *.sql.bak
 backup/
+*.tsbuildinfo
