@@ -9,7 +9,20 @@ import { GenderIcon } from './icons';
  * Spalten Jungs und Mädchen. Jede Zelle zeigt gleich den Zustand, alles ist auf einen Blick sichtbar.
  * Darunter liegen echte Radio-Buttons, damit Tastatur, Screenreader und `required` funktionieren.
  */
-export function ToiletSelect({ value, onChange, id, label = 'Welche Toilette?' }: { value: string; onChange: (slug: string) => void; id: string; label?: string }) {
+export function ToiletSelect({
+  value,
+  onChange,
+  id,
+  label = 'Welche Toilette?',
+  isDisabled,
+}: {
+  value: string;
+  onChange: (slug: string) => void;
+  id: string;
+  label?: string;
+  /** Felder, die man sehen, aber nicht auswählen kann (z. B. schon geschlossene) */
+  isDisabled?: (t: ToiletSummary) => boolean;
+}) {
   const [toilets, setToilets] = useState<ToiletSummary[] | null>(null);
   useEffect(() => {
     api.toilets().then((r) => setToilets(r.toilets), () => setToilets([]));
@@ -21,19 +34,21 @@ export function ToiletSelect({ value, onChange, id, label = 'Welche Toilette?' }
 
   function cell(t: ToiletSummary | undefined, fullName: string, wide = false) {
     if (!t) return <span class="pick__cell pick__cell--none" aria-hidden="true" />;
-    const isFirst = first;
-    first = false;
+    const disabled = isDisabled?.(t) ?? false;
+    const isFirst = first && !disabled;
+    if (isFirst) first = false;
     const state = !t.isOpen ? 'geschlossen' : t.condition;
     const text = state === 'geschlossen' ? 'Geschlossen' : state === 'gut' ? 'Offen' : state === 'kritisch' ? 'Kritisch' : 'Gemeldet';
     const selected = t.slug === value;
     return (
-      <label key={t.slug} class={`pick__cell pick__cell--${state}${selected ? ' pick__cell--selected' : ''}${wide ? ' pick__cell--wide' : ''}`}>
+      <label key={t.slug} class={`pick__cell pick__cell--${state}${selected ? ' pick__cell--selected' : ''}${wide ? ' pick__cell--wide' : ''}${disabled ? ' pick__cell--disabled' : ''}`}>
         <input
           type="radio"
           name={id}
           id={isFirst ? id : undefined}
           value={t.slug}
           checked={selected}
+          disabled={disabled}
           onChange={() => onChange(t.slug)}
           required={isFirst}
           class="visually-hidden"

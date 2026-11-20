@@ -16,11 +16,11 @@ export function RulesPage() {
       <table class="points-table">
         <tbody>
           <tr>
-            <th scope="row">Problem mit Foto melden ({photoKinds})</th>
+            <th scope="row">Problem mit Foto melden ({photoKinds}), per QR-Code in der Toilette</th>
             <td>+{POINTS.report}</td>
           </tr>
           <tr>
-            <th scope="row">Problem ohne Foto melden (z. B. kein Papier)</th>
+            <th scope="row">Problem ohne Foto melden (z. B. kein Papier), per QR-Code in der Toilette</th>
             <td>+{POINTS.reportSimple}</td>
           </tr>
           <tr>
@@ -28,7 +28,7 @@ export function RulesPage() {
             <td>+{POINTS.confirm}</td>
           </tr>
           <tr>
-            <th scope="row">Schließung melden</th>
+            <th scope="row">Geschlossene Toilette melden (über „Melden“)</th>
             <td>+{POINTS.closure}</td>
           </tr>
           <tr>

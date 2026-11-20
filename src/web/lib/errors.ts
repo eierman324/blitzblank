@@ -32,7 +32,7 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   report_closed: 'Diese Meldung ist schon erledigt.',
   toilet_not_found: 'Diese Toilette gibt es nicht.',
   already_in_state: 'Der Status ist schon so eingetragen.',
-  qr_required: 'Scanne dafür den QR-Code an der Toilette.',
+  qr_required: 'Scanne dafür den QR-Code innen an der Toilettentür.',
   cooldown: 'Das geht erst in ein paar Minuten wieder.',
   daily_limit: 'Tageslimit erreicht. Morgen geht es weiter.',
   cleaning_timing: 'Zwischen Vorher- und Nachher-Foto muss mindestens 1 Minute und höchstens 3 Stunden liegen.',

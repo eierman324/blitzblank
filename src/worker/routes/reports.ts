@@ -1,12 +1,12 @@
 /**
- *   POST /api/reports                 Problem melden (Foto je nach Art Pflicht, KI prüft)
+ *   POST /api/reports                 Problem melden (nur per QR-Code in der Toilette; Foto je nach Art Pflicht, KI prüft)
  *   POST /api/reports/:id/confirm     fremde Meldung bestätigen
  *   POST /api/reports/:id/withdraw    eigene Meldung als erledigt markieren
  */
 import { z } from 'zod';
 import type { ActionResult } from '../../shared/api';
 import { LIMITS, PHOTO_REQUIRED_KINDS, POINTS, REPORT_KINDS, reportPoints } from '../../shared/rules';
-import { aiEnabled } from '../env';
+import { aiEnabled, flag } from '../env';
 import { decideReport } from '../domain/decisions';
 import { HttpError, json, readJson } from '../lib/http';
 import { minutesAgo } from '../lib/time';
@@ -20,6 +20,8 @@ import { acceptReport, rejectReport, resolveReport } from '../services/verificat
 const ReportBody = z.object({
   toilet: z.string().min(1),
   kind: z.enum(REPORT_KINDS),
+  /** Schlüssel aus dem QR-Code innen an der Tür: Probleme meldet nur, wer wirklich drin ist */
+  key: z.string().max(64).optional(),
   note: z.string().trim().max(LIMITS.noteMaxLength).optional(),
   photoId: z.string().uuid().optional(),
 });
@@ -28,6 +30,7 @@ async function create(ctx: AuthedCtx): Promise<Response> {
   const { env, user } = ctx;
   const body = await readJson(ctx.request, ReportBody);
   const toilet = await getToilet(env.DB, body.toilet);
+  if (flag(env.REQUIRE_QR) && body.key !== toilet.qr_key) throw new HttpError(403, 'qr_required');
 
   const needsPhoto = PHOTO_REQUIRED_KINDS.includes(body.kind);
   if (needsPhoto && !body.photoId) throw new HttpError(400, 'photo_required');

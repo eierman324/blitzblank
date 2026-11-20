@@ -71,7 +71,7 @@ export const api = {
 
   // Aktionen
   uploadPhoto: (blob: Blob) => request<PhotoUpload>('POST', '/api/photos', undefined, { data: blob, type: blob.type || 'image/jpeg' }),
-  report: (body: { toilet: string; kind: ReportKind; note?: string; photoId?: string }) => post<ActionResult>('/api/reports', body),
+  report: (body: { toilet: string; kind: ReportKind; key?: string; note?: string; photoId?: string }) => post<ActionResult>('/api/reports', body),
   confirmReport: (id: number) => post<ActionResult>(`/api/reports/${id}/confirm`),
   withdrawReport: (id: number) => post<ActionResult>(`/api/reports/${id}/withdraw`),
   cleaning: (body: { toilet: string; beforePhotoId: string; afterPhotoId: string; note?: string; reportIds: number[] }) =>
