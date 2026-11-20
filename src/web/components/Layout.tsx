@@ -49,9 +49,9 @@ export function Layout({ children }: { children: ComponentChildren }) {
           {me?.role === 'admin' ? <Link href="/admin">Admin</Link> : null}
         </nav>
         <p class="footer__note">
-          Privates Projekt, kein offizielles Angebot der Schule.{' '}
+          Privates Projekt, kein offizielles Angebot der Schule. vibecoded by{' '}
           <a href="https://eierman.cc" target="_blank" rel="noopener">
-            vibecoded.eierman
+            eierman
           </a>
         </p>
       </footer>
