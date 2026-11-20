@@ -42,14 +42,16 @@ export function Layout({ children }: { children: ComponentChildren }) {
       </main>
 
       <footer class="footer">
-        <nav class="footer__links" aria-label="Rechtliches">
+        <nav class="footer__links" aria-label="Infos und Rechtliches">
           <Link href="/so-gehts">So funktioniert's</Link>
+          <Link href="/fragen">Fragen & Antworten</Link>
+          <Link href="/transparenz">Transparenz</Link>
           <Link href="/datenschutz">Datenschutz</Link>
           <Link href="/impressum">Impressum</Link>
           {me?.role === 'admin' ? <Link href="/admin">Admin</Link> : null}
         </nav>
         <p class="footer__note">
-          Privates Projekt, kein offizielles Angebot der Schule. vibecoded by{' '}
+          Privates Projekt, kein offizielles Angebot der Schule. made by{' '}
           <a href="https://eierman.cc" target="_blank" rel="noopener">
             eierman
           </a>

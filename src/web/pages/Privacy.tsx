@@ -72,7 +72,7 @@ export function PrivacyPage() {
       <h2>Die Nextcloud-Anmeldung im Detail</h2>
       <p>
         Nextcloud kennt nur eine Art, fremden Apps Zugriff zu geben: ein App-Passwort mit vollem Zugriff. Blitzblank nutzt es genau einmal, um deine Benutzer-ID
-        abzufragen, und löscht es unmittelbar danach wieder. Es wird weder gespeichert noch protokolliert. Der Quellcode ist dafür nachprüfbar. In der Nextcloud
+        abzufragen, und löscht es unmittelbar danach wieder. Es wird weder gespeichert noch protokolliert. In der Nextcloud
         unter Einstellungen → Sicherheit → Geräte & Sitzungen kannst du selbst sehen, dass kein Zugriff übrig bleibt.
       </p>
 

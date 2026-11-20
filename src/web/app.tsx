@@ -5,6 +5,7 @@ import { matchPath, useLocation } from './lib/router';
 import { SessionProvider } from './lib/session';
 import { AdminPage } from './pages/Admin';
 import { CleanPage } from './pages/Clean';
+import { FaqPage } from './pages/Faq';
 import { HomePage } from './pages/Home';
 import { LeaderboardPage } from './pages/Leaderboard';
 import { LoginPage } from './pages/Login';
@@ -16,6 +17,7 @@ import { QrSheetPage } from './pages/QrSheet';
 import { ReportPage } from './pages/Report';
 import { RulesPage } from './pages/Rules';
 import { ToiletPage } from './pages/Toilet';
+import { TransparencyPage } from './pages/Transparency';
 
 const TITLES: [string, string][] = [
   ['/melden', 'Problem melden'],
@@ -27,6 +29,8 @@ const TITLES: [string, string][] = [
   ['/so-gehts', "So funktioniert's"],
   ['/datenschutz', 'Datenschutz'],
   ['/impressum', 'Impressum'],
+  ['/fragen', 'Fragen & Antworten'],
+  ['/transparenz', 'Transparenz'],
 ];
 
 function Routes() {
@@ -52,6 +56,8 @@ function Routes() {
   else if (path === '/so-gehts') page = <RulesPage />;
   else if (path === '/datenschutz') page = <PrivacyPage />;
   else if (path === '/impressum') page = <ImprintPage />;
+  else if (path === '/fragen') page = <FaqPage />;
+  else if (path === '/transparenz') page = <TransparencyPage />;
   else page = <NotFoundPage />;
 
   return <Layout>{page}</Layout>;
