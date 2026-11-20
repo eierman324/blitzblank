@@ -2066,3 +2066,108 @@ details.block > summary + * {
   color: var(--ink-soft);
   text-align: center;
 }
+
+/* ---------- Fragen & Antworten ---------- */
+
+.faq-group > h2 {
+  margin: 0 0 var(--space-3);
+}
+
+.faq {
+  display: grid;
+  gap: var(--fuge);
+  background: var(--grout);
+  border: var(--fuge) solid var(--grout);
+  border-radius: var(--radius-tile);
+}
+
+.faq__item {
+  background: var(--tile-raised);
+}
+
+.faq__q {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  min-height: 52px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.faq__q::-webkit-details-marker {
+  display: none;
+}
+
+.faq__q::after {
+  content: '+';
+  flex: none;
+  font-family: var(--font-sign);
+  font-size: var(--t-xl);
+  line-height: 1;
+  color: var(--leit);
+}
+
+.faq__item[open] > .faq__q::after {
+  content: '–';
+}
+
+.faq__q:hover {
+  background: var(--leit-wash);
+}
+
+.faq__a {
+  padding: 0 var(--space-4) var(--space-4);
+  color: var(--ink-soft);
+}
+
+.faq__a > :last-child {
+  margin-bottom: 0;
+}
+
+.faq__a ul {
+  margin: 0 0 var(--space-3);
+  padding-left: 1.2em;
+}
+
+.faq__a li + li {
+  margin-top: var(--space-1);
+}
+
+.faq__a strong {
+  color: var(--ink);
+}
+
+/* ---------- Transparenz: wer was gemacht hat ---------- */
+
+.split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--fuge);
+  background: var(--grout);
+  border: var(--fuge) solid var(--grout);
+  border-radius: var(--radius-tile);
+  margin-bottom: var(--space-3);
+}
+
+.split > section {
+  padding: var(--space-4);
+  background: var(--tile-raised);
+}
+
+.split h3 {
+  margin: 0 0 var(--space-2);
+}
+
+.split ul {
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+@media (max-width: 520px) {
+  .split {
+    grid-template-columns: 1fr;
+  }
+}
