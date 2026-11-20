@@ -61,11 +61,11 @@ function groups(aiEnabled: boolean, cleaningEnabled: boolean): Group[] {
         },
         {
           q: 'Muss ich eine App installieren?',
-          k: 'app store play store herunterladen',
+          k: 'app store play store herunterladen home-bildschirm',
           a: (
             <p>
-              Nein, Blitzblank läuft im Browser. Du kannst es aber wie eine App auf den Startbildschirm legen, siehe „Wie lege ich Blitzblank auf meinen
-              Startbildschirm?“ weiter unten.
+              Nicht aus dem App Store. Auf dem Handy musst du Blitzblank aber auf deinen Home-Bildschirm legen, im normalen Browser geht es dort nicht. Das dauert
+              zehn Sekunden, siehe „Wie lege ich Blitzblank auf meinen Home-Bildschirm?“ weiter unten. Am Computer läuft Blitzblank einfach im Browser.
             </p>
           ),
         },
@@ -363,7 +363,8 @@ function groups(aiEnabled: boolean, cleaningEnabled: boolean): Group[] {
           a: (
             <p>
               Für zwei Dinge: deinen Besuch eintragen ({POINTS.visit} Punkt, mit Bewertung sauber / geht so / dreckig {POINTS.visit + POINTS.visitRating} Punkte) und
-              Probleme melden. Scannen kannst du ihn mit der normalen Kamera-App.
+              Probleme melden. Scanne ihn am besten mit <strong>„Scannen“</strong> unten in der App. Mit der normalen Kamera landest du auf dem iPhone im Browser
+              statt in der App.
             </p>
           ),
         },
@@ -556,8 +557,8 @@ function groups(aiEnabled: boolean, cleaningEnabled: boolean): Group[] {
       title: 'Technik und Hilfe',
       items: [
         {
-          q: 'Wie lege ich Blitzblank auf meinen Startbildschirm?',
-          k: 'app icon homescreen installieren',
+          q: 'Wie lege ich Blitzblank auf meinen Home-Bildschirm?',
+          k: 'app icon homescreen startbildschirm installieren',
           a: (
             <ul>
               <li>
@@ -567,6 +568,26 @@ function groups(aiEnabled: boolean, cleaningEnabled: boolean): Group[] {
                 <strong>Android (Chrome):</strong> Menü ⋮ → „Zum Startbildschirm hinzufügen“ oder „App installieren“.
               </li>
             </ul>
+          ),
+        },
+        {
+          q: 'Warum muss ich Blitzblank auf den Home-Bildschirm legen?',
+          k: 'browser web-app pwa',
+          a: (
+            <p>
+              Nur so bleibst du dauerhaft angemeldet und kannst die QR-Codes direkt in Blitzblank scannen. Auf dem iPhone speichern Safari und Apps vom
+              Home-Bildschirm Anmeldungen getrennt. Im Browser müsstest du dich deshalb ständig neu anmelden.
+            </p>
+          ),
+        },
+        {
+          q: 'Ich habe den QR-Code mit der Kamera gescannt und lande im Browser.',
+          k: 'kamera safari chrome scannen',
+          a: (
+            <p>
+              Das liegt am Handy: Auf dem iPhone öffnet die Kamera Links immer in Safari. Öffne stattdessen Blitzblank vom Home-Bildschirm und tippe unten auf{' '}
+              <strong>„Scannen“</strong>. Auf Android öffnet sich meist direkt die App, wenn du sie über Chrome installiert hast.
+            </p>
           ),
         },
         {
