@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'preact/hooks';
-import type { AdminQueue, AdminQueueCleaning, AdminQueuePhoto, AdminQueueReport, AdminStats, AdminToilet, AdminUser, AiVerdict } from '../../shared/api';
+import type { AdminQueue, AdminQueueCleaning, AdminQueuePhoto, AdminReport, AdminStats, AdminToilet, AdminUser, AiVerdict, ReportStatus } from '../../shared/api';
 import { REPORT_KIND_LABELS } from '../../shared/rules';
 import { LoginRequired } from '../components/Layout';
 import { LockIndicator } from '../components/LockIndicator';
@@ -96,15 +96,16 @@ function Verdict({ ai }: { ai: AiVerdict | null }) {
 function QueueTab({ onChange }: { onChange: () => void }) {
   const [queue, setQueue] = useState<AdminQueue | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [round, setRound] = useState(0);
   const load = useCallback(() => {
     api.admin.queue().then(setQueue, (e) => setError(errorText(e)));
+    setRound((n) => n + 1);
     onChange();
   }, [onChange]);
   useEffect(load, [load]);
 
   if (error) return <Notice tone="error">{error}</Notice>;
   if (!queue) return <Loading />;
-  if (queue.reports.length === 0 && queue.cleanings.length === 0 && queue.photos.length === 0) return <p class="empty">Alles geprüft. Nichts zu tun.</p>;
 
   return (
     <>
@@ -112,63 +113,159 @@ function QueueTab({ onChange }: { onChange: () => void }) {
       {queue.cleanings.map((c) => (
         <CleaningReview key={c.id} item={c} onDone={load} />
       ))}
-      {queue.photos.length > 0 ? <h2>1. Fotos zur Freigabe ({queue.photos.length})</h2> : null}
+      <h2>1. Fotos zur Freigabe ({queue.photos.length})</h2>
+      {queue.photos.length === 0 ? <p class="empty">Kein Foto wartet auf Freigabe.</p> : null}
       {queue.photos.map((p) => (
         <PhotoReview key={p.id} item={p} onDone={load} />
       ))}
-      {queue.reports.length > 0 ? <h2>2. Unbestätigte Meldungen ({queue.reports.length})</h2> : null}
-      {queue.reports.map((r) => (
-        <ReportReview key={r.id} item={r} onDone={load} />
-      ))}
+      <ReportsList round={round} onDone={load} />
     </>
   );
 }
 
-function ReportReview({ item, onDone }: { item: AdminQueueReport; onDone: () => void }) {
+const STATUS_LABELS: Record<ReportStatus, string> = {
+  pruefung: 'Unbestätigt',
+  offen: 'Bestätigt',
+  erledigt: 'Erledigt',
+  abgelehnt: 'Abgelehnt',
+};
+const STATUS_ORDER: ReportStatus[] = ['pruefung', 'offen', 'erledigt', 'abgelehnt'];
+const PHOTO_STATE_LABELS: Record<AdminReport['photoState'], string> = {
+  keins: 'Ohne Foto',
+  wartet: 'Foto wartet auf Freigabe',
+  freigegeben: 'Foto freigegeben',
+  geloescht: 'Foto gelöscht',
+};
+
+/** 2. Alle Meldungen, nach Status gefiltert; Status per Dropdown änderbar */
+function ReportsList({ round, onDone }: { round: number; onDone: () => void }) {
+  const [filter, setFilter] = useState<ReportStatus | 'alle'>('pruefung');
+  const [items, setItems] = useState<AdminReport[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    setItems(null);
+    api.admin.reports(filter).then(
+      (r) => (setItems(r.reports), setError(null)),
+      (e) => setError(errorText(e)),
+    );
+  }, [filter, round]);
+
+  return (
+    <section class="admin-reports" aria-labelledby="admin-reports-title">
+      <div class="admin-reports__head">
+        <h2 id="admin-reports-title">
+          2. Meldungen{items ? ` (${items.length}${items.length === 100 ? '+' : ''})` : ''}
+        </h2>
+        <label class="admin-reports__filter">
+          <span class="visually-hidden">Status filtern</span>
+          <select class="input input--small" value={filter} onChange={(e) => setFilter(e.currentTarget.value as ReportStatus | 'alle')}>
+            {STATUS_ORDER.map((s) => (
+              <option key={s} value={s}>
+                {STATUS_LABELS[s]}
+              </option>
+            ))}
+            <option value="alle">Alle</option>
+          </select>
+        </label>
+      </div>
+      {error ? <Notice tone="error">{error}</Notice> : null}
+      {!items && !error ? <Loading /> : null}
+      {items?.length === 0 ? <p class="empty">Keine Meldungen mit diesem Status.</p> : null}
+      {items?.map((r) => (
+        <ReportAdminItem key={r.id} item={r} onDone={onDone} />
+      ))}
+    </section>
+  );
+}
+
+function ReportAdminItem({ item, onDone }: { item: AdminReport; onDone: () => void }) {
   const dialog = useDialog();
   const [busy, setBusy] = useState(false);
-  async function act(action: 'akzeptieren' | 'ablehnen' | 'erledigt', deletePhoto = false) {
-    if (deletePhoto) {
-      const ok = await dialog.confirm({ title: 'Foto löschen?', body: 'Die Meldung wird abgelehnt und das Foto endgültig gelöscht.', confirmLabel: 'Ablehnen und löschen', danger: true });
+
+  async function changeStatus(status: ReportStatus) {
+    if (status === item.status) return;
+    setBusy(true);
+    try {
+      await api.admin.setReportStatus(item.id, status);
+      dialog.toast(`Status: ${STATUS_LABELS[status]}`);
+      onDone();
+    } catch (e) {
+      await dialog.error(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function photo(action: 'freigeben' | 'loeschen') {
+    if (action === 'loeschen') {
+      const ok = await dialog.confirm({
+        title: 'Foto löschen?',
+        body: 'Das Foto wird endgültig gelöscht. Ist die Meldung noch unbestätigt und braucht ein Foto, wird sie mit abgelehnt.',
+        confirmLabel: 'Foto löschen',
+        danger: true,
+      });
       if (!ok) return;
     }
     setBusy(true);
     try {
-      await api.admin.reviewReport(item.id, action, deletePhoto);
-      dialog.toast(action === 'akzeptieren' ? 'Meldung bestätigt' : action === 'ablehnen' ? 'Meldung abgelehnt' : 'Als erledigt markiert');
+      await (action === 'freigeben' ? api.admin.releasePhoto(item.photoId!) : api.admin.deletePhoto(item.photoId!));
+      dialog.toast(action === 'freigeben' ? 'Foto freigegeben' : 'Foto gelöscht');
       onDone();
     } catch (e) {
       await dialog.error(e);
+    } finally {
       setBusy(false);
     }
   }
+
+  const photoTag = item.photoState === 'wartet' ? 'tag--hinweis' : item.photoState === 'freigegeben' ? 'tag--frei' : 'tag--leit';
+
   return (
-    <article class="review">
-      {item.photoUrl ? <img class="review__photo" src={item.photoUrl} alt="Foto der Meldung" /> : <p class="muted">Kein Foto.</p>}
+    <article class={`review review--${item.status}`}>
+      {item.photoUrl ? <img class="review__photo" src={item.photoUrl} alt={`Foto: ${REPORT_KIND_LABELS[item.kind]}`} loading="lazy" /> : null}
       <div class="review__body">
-        <h3>
-          {REPORT_KIND_LABELS[item.kind]}, {item.toilet}
-        </h3>
+        <div class="review__title-row">
+          <h3>
+            {REPORT_KIND_LABELS[item.kind]}, {item.toilet}
+          </h3>
+          <label class="review__status">
+            <span class="visually-hidden">Status ändern</span>
+            <select
+              class={`input input--small status-select status-select--${item.status}`}
+              value={item.status}
+              disabled={busy}
+              onChange={(e) => void changeStatus(e.currentTarget.value as ReportStatus)}
+            >
+              {STATUS_ORDER.map((s) => (
+                <option key={s} value={s}>
+                  {STATUS_LABELS[s]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
         <p class="muted">
           {relativeTime(item.createdAt)}
-          {item.by ? `, von ${item.by}` : ''}, vor Ort: {item.votes.yes}× stimmt, {item.votes.no}× stimmt nicht
+          {item.by ? `, von ${item.by}` : ''} · vor Ort {item.votes.yes}× stimmt, {item.votes.no}× stimmt nicht
+          {item.points > 0 ? ` · ${item.points} Punkte vergeben` : ''}
+        </p>
+        <p>
+          <span class={`tag ${photoTag}`}>{PHOTO_STATE_LABELS[item.photoState]}</span>
         </p>
         {item.note ? <p>„{item.note}“</p> : null}
         <Verdict ai={item.ai} />
-        <div class="row">
-          <Button busy={busy} onClick={() => void act('akzeptieren')}>
-            Meldung bestätigen
-          </Button>
-          <Button variant="secondary" disabled={busy} onClick={() => void act('ablehnen')}>
-            Ablehnen
-          </Button>
-          <Button variant="danger" disabled={busy} onClick={() => void act('ablehnen', true)}>
-            Ablehnen und Foto löschen
-          </Button>
-          <Button variant="quiet" disabled={busy} onClick={() => void act('erledigt')}>
-            Schon erledigt
-          </Button>
-        </div>
+        {item.photoUrl ? (
+          <div class="row">
+            {item.photoState === 'wartet' ? (
+              <Button variant="secondary" disabled={busy} onClick={() => void photo('freigeben')}>
+                Foto freigeben
+              </Button>
+            ) : null}
+            <Button variant="danger" disabled={busy} onClick={() => void photo('loeschen')}>
+              Foto löschen
+            </Button>
+          </div>
+        ) : null}
       </div>
     </article>
   );

@@ -7,7 +7,7 @@ import { DIRTY_RATING_CONFIRMS, LIVE_REPORT_SQL, voteOutcome } from '../domain/r
 import type { Env } from '../env';
 import { nowIso, startOfBerlinDay } from '../lib/time';
 import { awardStmt, revokeRef } from './points';
-import { deletePhoto } from './photos';
+import { approvePhoto, deletePhoto } from './photos';
 
 interface ReportRow {
   id: number;
@@ -89,6 +89,37 @@ export async function confirmByDirtyRating(env: Env, toiletId: number, userId: n
     }
   }
   return confirmed;
+}
+
+/**
+ * Admin setzt den Status einer Meldung direkt. Punkte werden passend gebucht oder zurückgenommen:
+ * - bestätigt („offen“): Foto freigeben, Punkte vergeben (aus „erledigt“ zurück ohne neue Punkte)
+ * - abgelehnt: Punkte zurücknehmen
+ * - unbestätigt („pruefung“): Punkte zurücknehmen, Abstimmung läuft weiter
+ * - erledigt: aus jedem Status, Punkte bleiben
+ */
+export async function setReportStatus(env: Env, reportId: number, target: 'pruefung' | 'offen' | 'erledigt' | 'abgelehnt'): Promise<boolean> {
+  const r = await env.DB.prepare('SELECT status, photo_id FROM reports WHERE id = ?').bind(reportId).first<{ status: string; photo_id: string | null }>();
+  if (!r) return false;
+  if (r.status === target) return true;
+  const now = nowIso();
+  if (target === 'offen') {
+    if (r.photo_id) await approvePhoto(env, r.photo_id);
+    if (r.status === 'erledigt') {
+      await env.DB.prepare("UPDATE reports SET status = 'offen', resolved_at = NULL WHERE id = ?").bind(reportId).run();
+    } else {
+      if (r.status !== 'pruefung') await env.DB.prepare("UPDATE reports SET status = 'pruefung', resolved_at = NULL WHERE id = ?").bind(reportId).run();
+      await acceptReport(env, reportId);
+    }
+  } else if (target === 'abgelehnt') {
+    await rejectReport(env, reportId);
+  } else if (target === 'pruefung') {
+    await revokeRef(env.DB, 'report', reportId);
+    await env.DB.prepare("UPDATE reports SET status = 'pruefung', points = 0, resolved_at = NULL WHERE id = ?").bind(reportId).run();
+  } else {
+    await env.DB.prepare("UPDATE reports SET status = 'erledigt', resolved_at = ? WHERE id = ?").bind(now, reportId).run();
+  }
+  return true;
 }
 
 export async function resolveReport(env: Env, reportId: number, cleaningId: number | null = null): Promise<void> {

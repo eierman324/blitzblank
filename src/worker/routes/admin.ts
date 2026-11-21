@@ -3,7 +3,9 @@
  *
  *   GET   /api/admin/stats
  *   GET   /api/admin/queue                      ungeprüfte Meldungen und Reinigungen
+ *   GET   /api/admin/reports?status=             Meldungen nach Status (pruefung|offen|erledigt|abgelehnt|alle)
  *   POST  /api/admin/reports/:id                akzeptieren | ablehnen | erledigt
+ *   POST  /api/admin/reports/:id/status         Status direkt setzen
  *   POST  /api/admin/cleanings/:id              akzeptieren (mit Punkten) | ablehnen
  *   GET   /api/admin/toilets                    inkl. inaktiver, mit QR-URL
  *   POST  /api/admin/toilets                    anlegen
@@ -18,7 +20,7 @@
  */
 import { renderSVG } from 'uqr';
 import { z } from 'zod';
-import type { AdminQueue, AdminQueueCleaning, AdminQueuePhoto, AdminQueueReport, AdminStats, AdminToilet, AdminUser, AiVerdict } from '../../shared/api';
+import type { AdminReport, AdminQueue, AdminQueueCleaning, AdminQueuePhoto, AdminQueueReport, AdminStats, AdminToilet, AdminUser, AiVerdict } from '../../shared/api';
 import { PHOTO_REQUIRED_KINDS, REPORT_KIND_LABELS, type ReportKind } from '../../shared/rules';
 import { randomHex } from '../lib/crypto';
 import { HttpError, json, readJson } from '../lib/http';
@@ -28,7 +30,7 @@ import { LIVE_REPORT_SQL } from '../domain/review';
 import { approvePhoto, deletePhoto, photoUrl } from '../services/photos';
 import { award } from '../services/points';
 import { getToilet, listToilets, stripRow } from '../services/toilets';
-import { acceptCleaning, acceptReport, rejectCleaning, rejectReport, resolveReport } from '../services/verification';
+import { acceptCleaning, acceptReport, rejectCleaning, rejectReport, resolveReport, setReportStatus } from '../services/verification';
 
 function parseVerdict(raw: string | null): AiVerdict | null {
   if (!raw) return null;
@@ -170,6 +172,55 @@ async function reviewReport(ctx: AuthedCtx): Promise<Response> {
   }
   else if (body.action === 'ablehnen') await rejectReport(ctx.env, id, { deletePhoto: body.deletePhoto });
   else await resolveReport(ctx.env, id);
+  return json({ ok: true });
+}
+
+const STATUSES = ['pruefung', 'offen', 'erledigt', 'abgelehnt'] as const;
+
+async function reports(ctx: AuthedCtx): Promise<Response> {
+  const raw = ctx.url.searchParams.get('status') ?? 'pruefung';
+  const status = (STATUSES as readonly string[]).includes(raw) ? raw : null;
+  const rows = await ctx.env.DB.prepare(
+    `SELECT r.id, t.name AS toilet, r.kind, r.note, r.status, r.points, r.photo_id, p.approved_at, p.deleted_at AS photo_deleted,
+            r.ai_verdict, r.created_at, r.resolved_at, u.nickname,
+            (SELECT COUNT(*) FROM report_confirmations c WHERE c.report_id = r.id AND c.vote = 1) AS yes,
+            (SELECT COUNT(*) FROM report_confirmations c WHERE c.report_id = r.id AND c.vote = -1) AS no
+     FROM reports r JOIN toilets t ON t.id = r.toilet_id
+     LEFT JOIN photos p ON p.id = r.photo_id LEFT JOIN users u ON u.id = r.user_id
+     WHERE (?1 IS NULL OR r.status = ?1)
+     ORDER BY r.created_at DESC LIMIT 100`,
+  )
+    .bind(status)
+    .all<{
+      id: number; toilet: string; kind: ReportKind; note: string | null; status: AdminReport['status']; points: number; photo_id: string | null;
+      approved_at: string | null; photo_deleted: string | null; ai_verdict: string | null; created_at: string; resolved_at: string | null;
+      nickname: string | null; yes: number; no: number;
+    }>();
+  const body: AdminReport[] = rows.results.map((r) => ({
+    id: r.id,
+    toilet: r.toilet,
+    kind: r.kind,
+    note: r.note,
+    status: r.status,
+    points: r.points,
+    photoId: r.photo_id,
+    photoUrl: photoUrl(r.photo_id, r.photo_deleted),
+    photoState: !r.photo_id ? 'keins' : r.photo_deleted ? 'geloescht' : r.approved_at ? 'freigegeben' : 'wartet',
+    ai: parseVerdict(r.ai_verdict),
+    votes: { yes: r.yes, no: r.no },
+    by: r.nickname,
+    createdAt: r.created_at,
+    resolvedAt: r.resolved_at,
+  }));
+  return json({ reports: body });
+}
+
+const StatusBody = z.object({ status: z.enum(STATUSES) });
+
+async function reportStatus(ctx: AuthedCtx): Promise<Response> {
+  const body = await readJson(ctx.request, StatusBody);
+  const ok = await setReportStatus(ctx.env, Number(ctx.params.id), body.status);
+  if (!ok) throw new HttpError(404, 'not_found');
   return json({ ok: true });
 }
 
@@ -354,7 +405,9 @@ async function removePhoto(ctx: AuthedCtx): Promise<Response> {
 export function registerAdminRoutes(r: Router): void {
   r.get('/api/admin/stats', 'admin', stats);
   r.get('/api/admin/queue', 'admin', queue);
+  r.get('/api/admin/reports', 'admin', reports);
   r.post('/api/admin/reports/:id', 'admin', reviewReport);
+  r.post('/api/admin/reports/:id/status', 'admin', reportStatus);
   r.post('/api/admin/cleanings/:id', 'admin', reviewCleaning);
   r.get('/api/admin/toilets', 'admin', toilets);
   r.post('/api/admin/toilets', 'admin', createToilet);
