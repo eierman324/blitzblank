@@ -194,6 +194,26 @@ export interface AdminQueueReport {
   createdAt: string;
 }
 
+export type ReportStatus = 'pruefung' | 'offen' | 'erledigt' | 'abgelehnt';
+
+/** Meldung im Admin-Bereich (alle Status, Foto immer sichtbar) */
+export interface AdminReport {
+  id: number;
+  toilet: string;
+  kind: ReportKind;
+  note: string | null;
+  status: ReportStatus;
+  points: number;
+  photoId: string | null;
+  photoUrl: string | null;
+  photoState: 'keins' | 'wartet' | 'freigegeben' | 'geloescht';
+  ai: AiVerdict | null;
+  votes: { yes: number; no: number };
+  by: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
 /** Foto, das noch freigegeben werden muss (Meldung schon entschieden oder Schließung) */
 export interface AdminQueuePhoto {
   id: string;

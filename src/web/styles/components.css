@@ -2377,3 +2377,57 @@ details.block > summary + * {
   border: var(--fuge) dashed var(--grout);
   border-radius: var(--radius-tile);
 }
+
+/* ---------- Admin: Meldungsliste mit Filter und Status ---------- */
+
+.admin-reports__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-3);
+}
+
+.admin-reports__head h2 {
+  margin: 0;
+}
+
+.review__title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.review__title-row h3 {
+  margin: 0;
+}
+
+.status-select {
+  width: auto;
+  font-weight: 600;
+  border-left-width: 5px;
+}
+
+.status-select--pruefung {
+  border-left-color: var(--hinweis);
+}
+
+.status-select--offen {
+  border-left-color: var(--frei);
+}
+
+.status-select--erledigt {
+  border-left-color: var(--leit);
+}
+
+.status-select--abgelehnt {
+  border-left-color: var(--besetzt);
+}
+
+.review--abgelehnt,
+.review--erledigt {
+  opacity: 0.85;
+}
