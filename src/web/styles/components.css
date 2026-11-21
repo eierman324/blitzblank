@@ -2431,3 +2431,11 @@ details.block > summary + * {
 .review--erledigt {
   opacity: 0.85;
 }
+
+/* Dropdowns im Admin passen sich dem längsten Eintrag an (statt fester 80 px) */
+.admin-reports__filter select,
+.status-select {
+  width: auto;
+  min-width: 10rem;
+  padding-right: 32px;
+}
