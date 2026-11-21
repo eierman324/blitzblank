@@ -2443,3 +2443,25 @@ details.block > summary + * {
 .status-select--foto {
   border-left-color: var(--leit);
 }
+
+/* ---------- Admin-Modus ---------- */
+
+.admin-mode > * + * {
+  margin-top: var(--space-2);
+}
+
+.admin-badge {
+  margin-left: auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--hinweis);
+  color: #1b1600;
+  font-weight: 700;
+  font-size: var(--t-xs);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.block[hidden] {
+  display: none;
+}

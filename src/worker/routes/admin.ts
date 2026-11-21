@@ -190,10 +190,10 @@ async function reports(ctx: AuthedCtx): Promise<Response> {
             (SELECT COUNT(*) FROM report_confirmations c WHERE c.report_id = r.id AND c.vote = -1) AS no
      FROM reports r JOIN toilets t ON t.id = r.toilet_id
      LEFT JOIN photos p ON p.id = r.photo_id LEFT JOIN users u ON u.id = r.user_id
-     WHERE (?1 IS NULL OR r.status = ?1) AND (?2 IS NULL OR ${LIVE_REPORT_SQL('r')} = ?2)
+     WHERE (?1 IS NULL OR r.status = ?1) AND (?2 IS NULL OR ${LIVE_REPORT_SQL('r')} = ?2) AND (?3 IS NULL OR t.slug = ?3)
      ORDER BY r.created_at DESC LIMIT 100`,
   )
-    .bind(status, live)
+    .bind(status, live, ctx.url.searchParams.get('toilet'))
     .all<{
       id: number; toilet: string; kind: ReportKind; note: string | null; status: AdminReport['status']; points: number; photo_id: string | null;
       approved_at: string | null; photo_deleted: string | null; ai_verdict: string | null; created_at: string; resolved_at: string | null;

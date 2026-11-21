@@ -63,7 +63,8 @@ export const api = {
   admin: {
     stats: () => get<AdminStats>('/api/admin/stats'),
     queue: () => get<AdminQueue>('/api/admin/queue'),
-    reports: (status: ReportStatus | 'foto' | 'alle') => get<{ reports: AdminReport[] }>(`/api/admin/reports?status=${status}`),
+    reports: (status: ReportStatus | 'foto' | 'alle', toilet?: string) =>
+      get<{ reports: AdminReport[] }>(`/api/admin/reports?status=${status}${toilet ? `&toilet=${encodeURIComponent(toilet)}` : ''}`),
     setReportStatus: (id: number, status: ReportStatus) => post<{ ok: true }>(`/api/admin/reports/${id}/status`, { status }),
     reviewReport: (id: number, action: 'akzeptieren' | 'ablehnen' | 'erledigt', deletePhoto = false) =>
       post<{ ok: true }>(`/api/admin/reports/${id}`, { action, deletePhoto }),
