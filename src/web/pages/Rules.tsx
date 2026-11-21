@@ -24,7 +24,7 @@ export function RulesPage() {
             <td>+{POINTS.reportSimple}</td>
           </tr>
           <tr>
-            <th scope="row">Fremde Meldung bestätigen</th>
+            <th scope="row">Fremde Meldung vor Ort bestätigen oder widersprechen (per QR-Code)</th>
             <td>+{POINTS.confirm}</td>
           </tr>
           <tr>
@@ -54,10 +54,12 @@ export function RulesPage() {
 
       <h2>Wie geprüft wird</h2>
       <p>
+        Jede Meldung ist sofort für alle sichtbar, aber als „unbestätigt“. Gültig wird sie, sobald {LIMITS.confirmationsToVerify} andere vor Ort (per
+        QR-Code) „stimmt“ sagen; bei {LIMITS.rejectionsToDismiss}× „stimmt nicht“ wird sie abgelehnt. Erst dann gibt es die Punkte.{' '}
         {config?.aiEnabled
-          ? `Fotos prüft zuerst eine KI: Ist das ein Sanitärraum, ist das Problem zu sehen${cleaning ? ', ist bei einer Reinigung wirklich ein Unterschied da' : ''}? Ist sie sich unsicher, entscheidet ein Mensch.`
-          : `Meldungen mit Foto werden gültig, sobald zwei Mitschüler sie bestätigen oder ein Admin sie freigibt.${cleaning ? ' Reinigungen gibt ein Admin frei.' : ''}`}{' '}
-        Wer betrügt, verliert die Punkte und kann gesperrt werden.
+          ? 'Fotos prüft vorher eine KI. Zeigt das Foto das Problem klar, gilt die Meldung sofort; ist die KI unsicher, schaut ein Admin drauf.'
+          : 'Fotos sieht vorher nur ein Admin. Erst wenn er sie freigibt, sehen sie die anderen.'}
+        {cleaning ? ' Reinigungen gibt ein Admin frei.' : ''} Wer betrügt, verliert die Punkte und kann gesperrt werden.
       </p>
 
       <h2>Grenzen, damit es fair bleibt</h2>

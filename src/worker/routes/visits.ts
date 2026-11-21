@@ -9,6 +9,7 @@ import { HttpError, json, readJson } from '../lib/http';
 import { minutesAgo, startOfBerlinDay } from '../lib/time';
 import type { AuthedCtx, Router } from '../router';
 import { award } from '../services/points';
+import { confirmByDirtyRating } from '../services/verification';
 import { getToilet } from '../services/toilets';
 
 const VisitBody = z.object({
@@ -40,12 +41,19 @@ async function create(ctx: AuthedCtx): Promise<Response> {
     .bind(toilet.id, user.id, body.rating ?? null, points)
     .first<{ id: number }>();
   await award(env.DB, user.id, points, 'besuch', 'visit', visit!.id);
+  // „Dreckig“ vor Ort bestätigt passende, noch unbestätigte Meldungen
+  const confirmed = body.rating === 'dreckig' ? await confirmByDirtyRating(env, toilet.id, user.id) : 0;
 
   return json({
     id: visit!.id,
     status: 'eingetragen',
     points,
-    message: body.rating === 'dreckig' ? 'Eingetragen. Magst du kurz melden, was nicht stimmt?' : 'Eingetragen – danke!',
+    message:
+      body.rating === 'dreckig'
+        ? confirmed > 0
+          ? 'Eingetragen. Damit hast du auch die offene Meldung hier bestätigt. Fehlt noch etwas, melde es gern.'
+          : 'Eingetragen. Magst du kurz melden, was nicht stimmt?'
+        : 'Eingetragen – danke!',
   } satisfies ActionResult);
 }
 

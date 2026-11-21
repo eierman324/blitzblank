@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'preact/hooks';
-import type { AdminQueue, AdminQueueCleaning, AdminQueueReport, AdminStats, AdminToilet, AdminUser, AiVerdict } from '../../shared/api';
+import type { AdminQueue, AdminQueueCleaning, AdminQueuePhoto, AdminQueueReport, AdminStats, AdminToilet, AdminUser, AiVerdict } from '../../shared/api';
 import { REPORT_KIND_LABELS } from '../../shared/rules';
 import { LoginRequired } from '../components/Layout';
 import { LockIndicator } from '../components/LockIndicator';
@@ -104,7 +104,7 @@ function QueueTab({ onChange }: { onChange: () => void }) {
 
   if (error) return <Notice tone="error">{error}</Notice>;
   if (!queue) return <Loading />;
-  if (queue.reports.length === 0 && queue.cleanings.length === 0) return <p class="muted">Alles geprüft. Nichts zu tun.</p>;
+  if (queue.reports.length === 0 && queue.cleanings.length === 0 && queue.photos.length === 0) return <p class="empty">Alles geprüft. Nichts zu tun.</p>;
 
   return (
     <>
@@ -112,9 +112,13 @@ function QueueTab({ onChange }: { onChange: () => void }) {
       {queue.cleanings.map((c) => (
         <CleaningReview key={c.id} item={c} onDone={load} />
       ))}
-      {queue.reports.length > 0 ? <h2>Meldungen ({queue.reports.length})</h2> : null}
+      {queue.reports.length > 0 ? <h2>Unbestätigte Meldungen ({queue.reports.length})</h2> : null}
       {queue.reports.map((r) => (
         <ReportReview key={r.id} item={r} onDone={load} />
+      ))}
+      {queue.photos.length > 0 ? <h2>Fotos zur Freigabe ({queue.photos.length})</h2> : null}
+      {queue.photos.map((p) => (
+        <PhotoReview key={p.id} item={p} onDone={load} />
       ))}
     </>
   );
@@ -123,6 +127,18 @@ function QueueTab({ onChange }: { onChange: () => void }) {
 function ReportReview({ item, onDone }: { item: AdminQueueReport; onDone: () => void }) {
   const dialog = useDialog();
   const [busy, setBusy] = useState(false);
+  const photoPending = Boolean(item.photoUrl) && !item.photoApproved;
+  async function releaseOnly() {
+    setBusy(true);
+    try {
+      await api.admin.releasePhoto(item.photoUrl!.split('/').pop()!);
+      dialog.toast('Foto freigegeben, die Meldung entscheiden weiter die Mitschüler vor Ort');
+      onDone();
+    } catch (e) {
+      await dialog.error(e);
+      setBusy(false);
+    }
+  }
   async function act(action: 'akzeptieren' | 'ablehnen' | 'erledigt', deletePhoto = false) {
     if (deletePhoto) {
       const ok = await dialog.confirm({ title: 'Foto löschen?', body: 'Die Meldung wird abgelehnt und das Foto endgültig gelöscht.', confirmLabel: 'Ablehnen und löschen', danger: true });
@@ -131,7 +147,7 @@ function ReportReview({ item, onDone }: { item: AdminQueueReport; onDone: () => 
     setBusy(true);
     try {
       await api.admin.reviewReport(item.id, action, deletePhoto);
-      dialog.toast(action === 'akzeptieren' ? 'Meldung akzeptiert' : action === 'ablehnen' ? 'Meldung abgelehnt' : 'Als erledigt markiert');
+      dialog.toast(action === 'akzeptieren' ? 'Meldung bestätigt' : action === 'ablehnen' ? 'Meldung abgelehnt' : 'Als erledigt markiert');
       onDone();
     } catch (e) {
       await dialog.error(e);
@@ -147,14 +163,20 @@ function ReportReview({ item, onDone }: { item: AdminQueueReport; onDone: () => 
         </h3>
         <p class="muted">
           {relativeTime(item.createdAt)}
-          {item.by ? `, von ${item.by}` : ''}, {item.confirmations}× bestätigt
+          {item.by ? `, von ${item.by}` : ''}, vor Ort: {item.votes.yes}× stimmt, {item.votes.no}× stimmt nicht
         </p>
+        {photoPending ? <p class="tag tag--hinweis">Foto noch nicht freigegeben, nur für dich sichtbar</p> : null}
         {item.note ? <p>„{item.note}“</p> : null}
         <Verdict ai={item.ai} />
         <div class="row">
           <Button busy={busy} onClick={() => void act('akzeptieren')}>
-            Akzeptieren
+            {photoPending ? 'Bestätigen und Foto freigeben' : 'Bestätigen'}
           </Button>
+          {photoPending ? (
+            <Button variant="secondary" disabled={busy} onClick={() => void releaseOnly()}>
+              Nur Foto freigeben
+            </Button>
+          ) : null}
           <Button variant="secondary" disabled={busy} onClick={() => void act('ablehnen')}>
             Ablehnen
           </Button>
@@ -163,6 +185,49 @@ function ReportReview({ item, onDone }: { item: AdminQueueReport; onDone: () => 
           </Button>
           <Button variant="quiet" disabled={busy} onClick={() => void act('erledigt')}>
             Schon erledigt
+          </Button>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function PhotoReview({ item, onDone }: { item: AdminQueuePhoto; onDone: () => void }) {
+  const dialog = useDialog();
+  const [busy, setBusy] = useState(false);
+  async function act(release: boolean) {
+    if (!release) {
+      const ok = await dialog.confirm({ title: 'Foto löschen?', body: 'Das Foto wird endgültig gelöscht. Die Meldung bzw. Schließung bleibt bestehen.', confirmLabel: 'Löschen', danger: true });
+      if (!ok) return;
+    }
+    setBusy(true);
+    try {
+      await (release ? api.admin.releasePhoto(item.id) : api.admin.deletePhoto(item.id));
+      dialog.toast(release ? 'Foto freigegeben' : 'Foto gelöscht');
+      onDone();
+    } catch (e) {
+      await dialog.error(e);
+      setBusy(false);
+    }
+  }
+  return (
+    <article class="review">
+      <img class="review__photo" src={item.url} alt={item.context} />
+      <div class="review__body">
+        <h3>
+          {item.context}, {item.toilet}
+        </h3>
+        <p class="muted">
+          {relativeTime(item.createdAt)}
+          {item.by ? `, von ${item.by}` : ''}
+        </p>
+        {item.note ? <p>„{item.note}“</p> : null}
+        <div class="row">
+          <Button busy={busy} onClick={() => void act(true)}>
+            Freigeben
+          </Button>
+          <Button variant="danger" disabled={busy} onClick={() => void act(false)}>
+            Löschen
           </Button>
         </div>
       </div>

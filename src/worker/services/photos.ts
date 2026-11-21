@@ -78,6 +78,11 @@ export async function claimPhoto(env: Env, userId: number, photoId: string, maxA
 export const photoUrl = (id: string | null, deletedAt?: string | null): string | null =>
   id && !deletedAt ? `/api/photos/${id}` : null;
 
+/** Foto für alle Angemeldeten freigeben (nach KI- oder Admin-Prüfung). */
+export async function approvePhoto(env: Env, id: string): Promise<void> {
+  await env.DB.prepare('UPDATE photos SET approved_at = ? WHERE id = ? AND approved_at IS NULL AND deleted_at IS NULL').bind(nowIso(), id).run();
+}
+
 /** Zeitlich begrenzte, signierte URL, über die die KI ein Foto abrufen kann. */
 export async function signedPhotoUrl(env: Env, origin: string, id: string, minutes = 15): Promise<string> {
   const exp = Math.floor(Date.now() / 1000) + minutes * 60;

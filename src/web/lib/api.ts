@@ -72,7 +72,7 @@ export const api = {
   // Aktionen
   uploadPhoto: (blob: Blob) => request<PhotoUpload>('POST', '/api/photos', undefined, { data: blob, type: blob.type || 'image/jpeg' }),
   report: (body: { toilet: string; kind: ReportKind; key?: string; note?: string; photoId?: string }) => post<ActionResult>('/api/reports', body),
-  confirmReport: (id: number) => post<ActionResult>(`/api/reports/${id}/confirm`),
+  voteReport: (id: number, body: { vote: 'stimmt' | 'stimmt_nicht'; key?: string }) => post<ActionResult>(`/api/reports/${id}/vote`, body),
   withdrawReport: (id: number) => post<ActionResult>(`/api/reports/${id}/withdraw`),
   cleaning: (body: { toilet: string; beforePhotoId: string; afterPhotoId: string; note?: string; reportIds: number[] }) =>
     post<ActionResult>('/api/cleanings', body),
@@ -98,5 +98,6 @@ export const api = {
       patch<{ users: AdminUser[] }>(`/api/admin/users/${id}`, body),
     correctPoints: (id: number, delta: number) => post<{ users: AdminUser[] }>(`/api/admin/users/${id}/points`, { delta }),
     deletePhoto: (id: string) => request<{ ok: true }>('DELETE', `/api/admin/photos/${encodeURIComponent(id)}`),
+    releasePhoto: (id: string) => post<{ ok: true }>(`/api/admin/photos/${encodeURIComponent(id)}/freigeben`),
   },
 };

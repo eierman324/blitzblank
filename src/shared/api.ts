@@ -65,6 +65,8 @@ export interface ToiletSummary {
   condition: ToiletCondition;
   openReports: number;
   openReportKinds: ReportKind[];
+  /** Davon noch nicht von Mitschülern vor Ort bestätigt */
+  unconfirmedReports: number;
   lastCleanedAt: string | null;
   recentRatings: { sauber: number; ok: number; dreckig: number };
 }
@@ -75,8 +77,10 @@ export interface ReportView {
   note: string | null;
   status: 'pruefung' | 'offen' | 'erledigt' | 'abgelehnt';
   photoUrl: string | null;
-  confirmations: number;
-  confirmedByMe: boolean;
+  /** Es gibt ein Foto, es ist aber noch nicht freigegeben (für andere unsichtbar) */
+  photoPending: boolean;
+  votes: { yes: number; no: number };
+  myVote: 'stimmt' | 'stimmt_nicht' | null;
   mine: boolean;
   createdAt: string;
   resolvedAt: string | null;
@@ -96,6 +100,7 @@ export interface StatusEventView {
   isOpen: boolean;
   note: string | null;
   photoUrl: string | null;
+  photoPending: boolean;
   source: 'nutzer' | 'admin';
   createdAt: string;
 }
@@ -180,8 +185,20 @@ export interface AdminQueueReport {
   kind: ReportKind;
   note: string | null;
   photoUrl: string | null;
+  photoApproved: boolean;
   ai: AiVerdict | null;
-  confirmations: number;
+  votes: { yes: number; no: number };
+  by: string | null;
+  createdAt: string;
+}
+
+/** Foto, das noch freigegeben werden muss (Meldung schon entschieden oder Schließung) */
+export interface AdminQueuePhoto {
+  id: string;
+  url: string;
+  toilet: string;
+  context: string;
+  note: string | null;
   by: string | null;
   createdAt: string;
 }
@@ -200,6 +217,7 @@ export interface AdminQueueCleaning {
 
 export interface AdminQueue {
   reports: AdminQueueReport[];
+  photos: AdminQueuePhoto[];
   cleanings: AdminQueueCleaning[];
 }
 

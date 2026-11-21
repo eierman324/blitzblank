@@ -76,8 +76,10 @@ export const LIMITS = {
   uploadsPerDay: 40,
   /** Gleiche Art an gleicher Toilette innerhalb dieser Zeit gilt als Duplikat. */
   duplicateWindowMinutes: 240,
-  /** So viele Bestätigungen machen eine ungeprüfte Meldung gültig. */
+  /** So viele „stimmt“ von Mitschülern vor Ort machen eine Meldung gültig. */
   confirmationsToVerify: 2,
+  /** So viele „stimmt nicht“ lehnen eine Meldung ab. */
+  rejectionsToDismiss: 2,
   photoMaxBytes: 4 * 1024 * 1024,
   noteMaxLength: 280,
 } as const;

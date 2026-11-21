@@ -10,6 +10,7 @@ import { HttpError, json, readJson } from '../lib/http';
 import { daysAgo, minutesAgo, nowIso } from '../lib/time';
 import type { AuthedCtx, Ctx, Router } from '../router';
 import { awardStmt, countToday } from '../services/points';
+import { photoVisible } from '../domain/review';
 import { claimPhoto, photoUrl } from '../services/photos';
 import { getToilet, listToilets, stripRow } from '../services/toilets';
 
@@ -28,9 +29,10 @@ async function detail(ctx: Ctx): Promise<Response> {
 
   const [reports, cleanings, events] = await env.DB.batch([
     env.DB.prepare(
-      `SELECT r.id, r.kind, r.note, r.status, r.photo_id, p.deleted_at AS photo_deleted, r.created_at, r.resolved_at, r.user_id,
-              (SELECT COUNT(*) FROM report_confirmations c WHERE c.report_id = r.id) AS confirmations,
-              EXISTS (SELECT 1 FROM report_confirmations c WHERE c.report_id = r.id AND c.user_id = ?2) AS confirmed_by_me
+      `SELECT r.id, r.kind, r.note, r.status, r.photo_id, p.deleted_at AS photo_deleted, p.approved_at AS photo_approved, r.created_at, r.resolved_at, r.user_id,
+              (SELECT COUNT(*) FROM report_confirmations c WHERE c.report_id = r.id AND c.vote = 1) AS yes,
+              (SELECT COUNT(*) FROM report_confirmations c WHERE c.report_id = r.id AND c.vote = -1) AS no,
+              (SELECT c.vote FROM report_confirmations c WHERE c.report_id = r.id AND c.user_id = ?2) AS my_vote
        FROM reports r LEFT JOIN photos p ON p.id = r.photo_id
        WHERE r.toilet_id = ?1 AND (r.status IN ('pruefung', 'offen') OR (r.created_at > ?3 AND (r.status = 'erledigt' OR r.user_id = ?2)))
        ORDER BY CASE WHEN r.status IN ('pruefung', 'offen') THEN 0 ELSE 1 END, r.created_at DESC
@@ -47,7 +49,7 @@ async function detail(ctx: Ctx): Promise<Response> {
        ORDER BY c.created_at DESC LIMIT 10`,
     ).bind(toiletId, me, daysAgo(30)),
     env.DB.prepare(
-      `SELECT e.is_open, e.note, e.source, e.created_at, e.photo_id, p.deleted_at AS photo_deleted
+      `SELECT e.is_open, e.note, e.source, e.created_at, e.user_id, e.photo_id, p.deleted_at AS photo_deleted, p.approved_at AS photo_approved
        FROM status_events e LEFT JOIN photos p ON p.id = e.photo_id
        WHERE e.toilet_id = ? ORDER BY e.created_at DESC LIMIT 10`,
     ).bind(toiletId),
@@ -56,28 +58,43 @@ async function detail(ctx: Ctx): Promise<Response> {
   const loggedIn = Boolean(user);
   type ReportRow = {
     id: number; kind: ReportView['kind']; note: string | null; status: ReportView['status']; photo_id: string | null;
-    photo_deleted: string | null; created_at: string; resolved_at: string | null; user_id: number | null; confirmations: number; confirmed_by_me: number;
+    photo_deleted: string | null; photo_approved: string | null; created_at: string; resolved_at: string | null; user_id: number | null;
+    yes: number; no: number; my_vote: number | null;
   };
   type CleaningRow = {
     id: number; status: CleaningView['status']; points: number; created_at: string; user_id: number | null; nickname: string | null;
     leaderboard_opt_in: number; before_photo_id: string; before_deleted: string | null; after_photo_id: string; after_deleted: string | null;
   };
-  type EventRow = { is_open: number; note: string | null; source: StatusEventView['source']; created_at: string; photo_id: string | null; photo_deleted: string | null };
+  type EventRow = {
+    is_open: number; note: string | null; source: StatusEventView['source']; created_at: string; user_id: number | null;
+    photo_id: string | null; photo_deleted: string | null; photo_approved: string | null;
+  };
+  const admin = user?.role === 'admin';
+  /** Foto-Adresse nur, wenn freigegeben (oder eigenes, oder Admin); sonst „wird geprüft“ */
+  const photo = (id: string | null, deleted: string | null, approved: string | null, ownerId: number | null) => {
+    const url = loggedIn ? photoUrl(id, deleted) : null;
+    if (!url) return { url: null, pending: false };
+    return photoVisible({ approved: approved !== null, mine: ownerId === me, admin }) ? { url, pending: approved === null } : { url: null, pending: true };
+  };
 
   const body: ToiletDetail = {
     ...stripRow(summary),
-    reports: (reports!.results as ReportRow[]).map((r) => ({
+    reports: (reports!.results as ReportRow[]).map((r) => {
+      const p = photo(r.photo_id, r.photo_deleted, r.photo_approved, r.user_id);
+      return {
       id: r.id,
       kind: r.kind,
       note: loggedIn ? r.note : null,
       status: r.status,
-      photoUrl: loggedIn ? photoUrl(r.photo_id, r.photo_deleted) : null,
-      confirmations: r.confirmations,
-      confirmedByMe: r.confirmed_by_me === 1,
+      photoUrl: p.url,
+      photoPending: p.pending,
+      votes: { yes: r.yes, no: r.no },
+      myVote: r.my_vote === 1 ? ('stimmt' as const) : r.my_vote === -1 ? ('stimmt_nicht' as const) : null,
       mine: r.user_id === me,
       createdAt: r.created_at,
       resolvedAt: r.resolved_at,
-    })),
+      };
+    }),
     cleanings: (cleanings!.results as CleaningRow[]).map((c) => ({
       id: c.id,
       status: c.status,
@@ -90,7 +107,8 @@ async function detail(ctx: Ctx): Promise<Response> {
     statusHistory: (events!.results as EventRow[]).map((e) => ({
       isOpen: e.is_open === 1,
       note: loggedIn ? e.note : null,
-      photoUrl: loggedIn ? photoUrl(e.photo_id, e.photo_deleted) : null,
+      photoUrl: photo(e.photo_id, e.photo_deleted, e.photo_approved, e.user_id).url,
+      photoPending: photo(e.photo_id, e.photo_deleted, e.photo_approved, e.user_id).pending,
       source: e.source,
       createdAt: e.created_at,
     })),

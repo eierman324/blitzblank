@@ -31,12 +31,23 @@ export async function getToilet(db: D1Database, slug: string, includeInactive = 
 /** Bewertungen der letzten Stunden fließen in den Zustand ein. */
 const RATING_WINDOW_MINUTES = 180;
 
-export function deriveCondition(t: { isOpen: boolean; openReportKinds: ReportKind[]; recentRatings: ToiletSummary['recentRatings'] }): ToiletCondition {
+/**
+ * Zustand einer Toilette. `openReportKinds` sind bestätigte Meldungen; unbestätigte
+ * (`unconfirmedKinds`) machen höchstens „gemeldet“, nie „kritisch“ – eine Spaßmeldung soll
+ * keine Toilette rot färben.
+ */
+export function deriveCondition(t: {
+  isOpen: boolean;
+  openReportKinds: ReportKind[];
+  unconfirmedKinds?: ReportKind[];
+  recentRatings: ToiletSummary['recentRatings'];
+}): ToiletCondition {
   if (!t.isOpen) return 'geschlossen';
   const critical = t.openReportKinds.some((k) => CRITICAL_KINDS.includes(k));
   if (critical || t.openReportKinds.length >= 3) return 'kritisch';
   const r = t.recentRatings;
-  if (t.openReportKinds.length > 0 || (r.dreckig > 0 && r.dreckig >= r.sauber + r.ok)) return 'gemeldet';
+  const anyReport = t.openReportKinds.length > 0 || (t.unconfirmedKinds?.length ?? 0) > 0;
+  if (anyReport || (r.dreckig > 0 && r.dreckig >= r.sauber + r.ok)) return 'gemeldet';
   return 'gut';
 }
 
@@ -53,16 +64,18 @@ export async function listToilets(db: D1Database, opts: { includeInactive?: bool
 
   const [toilets, reports, cleanings, ratings] = await db.batch([
     db.prepare(`SELECT ${TOILET_COLUMNS} FROM toilets ${whereSql} ORDER BY sort, name`).bind(...binds),
-    db.prepare("SELECT toilet_id, kind FROM reports WHERE status IN ('pruefung', 'offen')"),
+    db.prepare("SELECT toilet_id, kind, status FROM reports WHERE status IN ('pruefung', 'offen')"),
     db.prepare("SELECT toilet_id, MAX(created_at) AS last FROM cleanings WHERE status = 'bestaetigt' GROUP BY toilet_id"),
     db.prepare('SELECT toilet_id, rating, COUNT(*) AS n FROM visits WHERE rating IS NOT NULL AND created_at > ? GROUP BY toilet_id, rating').bind(since),
   ]);
 
   const kindsBy = new Map<number, ReportKind[]>();
-  for (const r of reports!.results as { toilet_id: number; kind: ReportKind }[]) {
-    const list = kindsBy.get(r.toilet_id) ?? [];
+  const pendingBy = new Map<number, ReportKind[]>();
+  for (const r of reports!.results as { toilet_id: number; kind: ReportKind; status: string }[]) {
+    const map = r.status === 'pruefung' ? pendingBy : kindsBy;
+    const list = map.get(r.toilet_id) ?? [];
     list.push(r.kind);
-    kindsBy.set(r.toilet_id, list);
+    map.set(r.toilet_id, list);
   }
   const cleanedBy = new Map<number, string>();
   for (const c of cleanings!.results as { toilet_id: number; last: string }[]) cleanedBy.set(c.toilet_id, c.last);
@@ -75,6 +88,7 @@ export async function listToilets(db: D1Database, opts: { includeInactive?: bool
 
   return (toilets!.results as ToiletRow[]).map((row) => {
     const kinds = kindsBy.get(row.id) ?? [];
+    const pending = pendingBy.get(row.id) ?? [];
     const recentRatings = ratingsBy.get(row.id) ?? { sauber: 0, ok: 0, dreckig: 0 };
     const isOpen = row.is_open === 1;
     return {
@@ -86,9 +100,10 @@ export async function listToilets(db: D1Database, opts: { includeInactive?: bool
       isOpen,
       statusNote: row.status_note,
       statusChangedAt: row.status_changed_at,
-      condition: deriveCondition({ isOpen, openReportKinds: kinds, recentRatings }),
-      openReports: kinds.length,
-      openReportKinds: [...new Set(kinds)],
+      condition: deriveCondition({ isOpen, openReportKinds: kinds, unconfirmedKinds: pending, recentRatings }),
+      openReports: kinds.length + pending.length,
+      openReportKinds: [...new Set([...kinds, ...pending])],
+      unconfirmedReports: pending.length,
       lastCleanedAt: cleanedBy.get(row.id) ?? null,
       recentRatings,
     };

@@ -3,6 +3,7 @@
  * Wird von der KI-Prüfung, von Bestätigungen durch Mitschüler und vom Admin-Bereich genutzt.
  */
 import { CLEANABLE_KINDS, LIMITS, reportPoints, type ReportKind } from '../../shared/rules';
+import { DIRTY_RATING_CONFIRMS, voteOutcome } from '../domain/review';
 import type { Env } from '../env';
 import { nowIso, startOfBerlinDay } from '../lib/time';
 import { awardStmt, revokeRef } from './points';
@@ -56,6 +57,38 @@ export async function rejectReport(env: Env, reportId: number, opts: { aiVerdict
     .run();
   await revokeRef(env.DB, 'report', reportId);
   if (opts.deletePhoto && report.photo_id) await deletePhoto(env, report.photo_id);
+}
+
+/** Stimmen auszählen und die Meldung ggf. bestätigen oder ablehnen. */
+export async function settleVotes(env: Env, reportId: number): Promise<'bestaetigt' | 'abgelehnt' | null> {
+  const row = await env.DB.prepare(
+    'SELECT COALESCE(SUM(vote = 1), 0) AS yes, COALESCE(SUM(vote = -1), 0) AS no FROM report_confirmations WHERE report_id = ?',
+  )
+    .bind(reportId)
+    .first<{ yes: number; no: number }>();
+  const outcome = voteOutcome(row?.yes ?? 0, row?.no ?? 0);
+  if (outcome === 'bestaetigt') await acceptReport(env, reportId);
+  else if (outcome === 'abgelehnt') await rejectReport(env, reportId);
+  return outcome;
+}
+
+/** Besuch mit Bewertung „dreckig“: passende unbestätigte Meldungen dieser Toilette gelten als bestätigt (eine Stimme). */
+export async function confirmByDirtyRating(env: Env, toiletId: number, userId: number): Promise<number> {
+  const pending = await env.DB.prepare(
+    `SELECT id FROM reports WHERE toilet_id = ? AND status = 'pruefung' AND (user_id IS NULL OR user_id != ?)
+       AND kind IN (${DIRTY_RATING_CONFIRMS.map(() => '?').join(', ')})`,
+  )
+    .bind(toiletId, userId, ...DIRTY_RATING_CONFIRMS)
+    .all<{ id: number }>();
+  let confirmed = 0;
+  for (const r of pending.results) {
+    const ins = await env.DB.prepare('INSERT OR IGNORE INTO report_confirmations (report_id, user_id, vote) VALUES (?, ?, 1)').bind(r.id, userId).run();
+    if ((ins.meta.changes ?? 0) > 0) {
+      confirmed++;
+      await settleVotes(env, r.id);
+    }
+  }
+  return confirmed;
 }
 
 export async function resolveReport(env: Env, reportId: number, cleaningId: number | null = null): Promise<void> {
