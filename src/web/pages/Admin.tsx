@@ -123,13 +123,17 @@ function QueueTab({ onChange }: { onChange: () => void }) {
   );
 }
 
-const STATUS_LABELS: Record<ReportStatus, string> = {
+/** Anzeige-Kategorie: „foto“ ist eine unbestätigte Meldung, deren Foto noch freigegeben werden muss */
+type Category = ReportStatus | 'foto';
+const STATUS_LABELS: Record<Category, string> = {
+  foto: 'Foto unbestätigt',
   pruefung: 'Unbestätigt',
   offen: 'Bestätigt',
   erledigt: 'Erledigt',
   abgelehnt: 'Abgelehnt',
 };
-const STATUS_ORDER: ReportStatus[] = ['pruefung', 'offen', 'erledigt', 'abgelehnt'];
+const STATUS_ORDER: Category[] = ['foto', 'pruefung', 'offen', 'erledigt', 'abgelehnt'];
+const categoryOf = (r: AdminReport): Category => (r.status === 'pruefung' && r.photoState === 'wartet' ? 'foto' : r.status);
 const PHOTO_STATE_LABELS: Record<AdminReport['photoState'], string> = {
   keins: 'Ohne Foto',
   wartet: 'Foto wartet auf Freigabe',
@@ -139,7 +143,7 @@ const PHOTO_STATE_LABELS: Record<AdminReport['photoState'], string> = {
 
 /** 2. Alle Meldungen, nach Status gefiltert; Status per Dropdown änderbar */
 function ReportsList({ round, onDone }: { round: number; onDone: () => void }) {
-  const [filter, setFilter] = useState<ReportStatus | 'alle'>('pruefung');
+  const [filter, setFilter] = useState<Category | 'alle'>('foto');
   const [items, setItems] = useState<AdminReport[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -158,7 +162,7 @@ function ReportsList({ round, onDone }: { round: number; onDone: () => void }) {
         </h2>
         <label class="admin-reports__filter">
           <span class="visually-hidden">Status filtern</span>
-          <select class="input input--small" value={filter} onChange={(e) => setFilter(e.currentTarget.value as ReportStatus | 'alle')}>
+          <select class="input input--small" value={filter} onChange={(e) => setFilter(e.currentTarget.value as Category | 'alle')}>
             {STATUS_ORDER.map((s) => (
               <option key={s} value={s}>
                 {STATUS_LABELS[s]}
@@ -182,11 +186,15 @@ function ReportAdminItem({ item, onDone }: { item: AdminReport; onDone: () => vo
   const dialog = useDialog();
   const [busy, setBusy] = useState(false);
 
-  async function changeStatus(status: ReportStatus) {
-    if (status === item.status) return;
+  const category = categoryOf(item);
+
+  async function changeStatus(status: Category) {
+    if (status === category || status === 'foto') return;
     setBusy(true);
     try {
-      await api.admin.setReportStatus(item.id, status);
+      // Von „Foto unbestätigt“ nach „Unbestätigt“ heißt: Foto freigeben, die Meldung erscheint
+      if (category === 'foto' && status === 'pruefung') await api.admin.releasePhoto(item.photoId!);
+      else await api.admin.setReportStatus(item.id, status);
       dialog.toast(`Status: ${STATUS_LABELS[status]}`);
       onDone();
     } catch (e) {
@@ -221,7 +229,7 @@ function ReportAdminItem({ item, onDone }: { item: AdminReport; onDone: () => vo
   const photoTag = item.photoState === 'wartet' ? 'tag--hinweis' : item.photoState === 'freigegeben' ? 'tag--frei' : 'tag--leit';
 
   return (
-    <article class={`review review--${item.status}`}>
+    <article class={`review review--${category}`}>
       {item.photoUrl ? <img class="review__photo" src={item.photoUrl} alt={`Foto: ${REPORT_KIND_LABELS[item.kind]}`} loading="lazy" /> : null}
       <div class="review__body">
         <div class="review__title-row">
@@ -231,13 +239,14 @@ function ReportAdminItem({ item, onDone }: { item: AdminReport; onDone: () => vo
           <label class="review__status">
             <span class="visually-hidden">Status ändern</span>
             <select
-              class={`input input--small status-select status-select--${item.status}`}
-              value={item.status}
+              class={`input input--small status-select status-select--${category}`}
+              value={category}
               disabled={busy}
-              onChange={(e) => void changeStatus(e.currentTarget.value as ReportStatus)}
+              onChange={(e) => void changeStatus(e.currentTarget.value as Category)}
             >
               {STATUS_ORDER.map((s) => (
-                <option key={s} value={s}>
+                // „Foto unbestätigt“ lässt sich nicht wählen, nur verlassen (Foto freigeben oder entscheiden)
+                <option key={s} value={s} disabled={s === 'foto' && category !== 'foto'}>
                   {STATUS_LABELS[s]}
                 </option>
               ))}

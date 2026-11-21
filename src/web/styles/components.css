@@ -2439,3 +2439,7 @@ details.block > summary + * {
   min-width: 10rem;
   padding-right: 32px;
 }
+
+.status-select--foto {
+  border-left-color: var(--leit);
+}
