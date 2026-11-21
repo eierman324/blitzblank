@@ -3,7 +3,7 @@
  * Wird von der KI-Prüfung, von Bestätigungen durch Mitschüler und vom Admin-Bereich genutzt.
  */
 import { CLEANABLE_KINDS, LIMITS, reportPoints, type ReportKind } from '../../shared/rules';
-import { DIRTY_RATING_CONFIRMS, voteOutcome } from '../domain/review';
+import { DIRTY_RATING_CONFIRMS, LIVE_REPORT_SQL, voteOutcome } from '../domain/review';
 import type { Env } from '../env';
 import { nowIso, startOfBerlinDay } from '../lib/time';
 import { awardStmt, revokeRef } from './points';
@@ -75,8 +75,8 @@ export async function settleVotes(env: Env, reportId: number): Promise<'bestaeti
 /** Besuch mit Bewertung „dreckig“: passende unbestätigte Meldungen dieser Toilette gelten als bestätigt (eine Stimme). */
 export async function confirmByDirtyRating(env: Env, toiletId: number, userId: number): Promise<number> {
   const pending = await env.DB.prepare(
-    `SELECT id FROM reports WHERE toilet_id = ? AND status = 'pruefung' AND (user_id IS NULL OR user_id != ?)
-       AND kind IN (${DIRTY_RATING_CONFIRMS.map(() => '?').join(', ')})`,
+    `SELECT r.id FROM reports r WHERE r.toilet_id = ? AND r.status = 'pruefung' AND (r.user_id IS NULL OR r.user_id != ?) AND ${LIVE_REPORT_SQL('r')}
+       AND r.kind IN (${DIRTY_RATING_CONFIRMS.map(() => '?').join(', ')})`,
   )
     .bind(toiletId, userId, ...DIRTY_RATING_CONFIRMS)
     .all<{ id: number }>();

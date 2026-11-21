@@ -112,13 +112,13 @@ function QueueTab({ onChange }: { onChange: () => void }) {
       {queue.cleanings.map((c) => (
         <CleaningReview key={c.id} item={c} onDone={load} />
       ))}
-      {queue.reports.length > 0 ? <h2>Unbestätigte Meldungen ({queue.reports.length})</h2> : null}
-      {queue.reports.map((r) => (
-        <ReportReview key={r.id} item={r} onDone={load} />
-      ))}
-      {queue.photos.length > 0 ? <h2>Fotos zur Freigabe ({queue.photos.length})</h2> : null}
+      {queue.photos.length > 0 ? <h2>1. Fotos zur Freigabe ({queue.photos.length})</h2> : null}
       {queue.photos.map((p) => (
         <PhotoReview key={p.id} item={p} onDone={load} />
+      ))}
+      {queue.reports.length > 0 ? <h2>2. Unbestätigte Meldungen ({queue.reports.length})</h2> : null}
+      {queue.reports.map((r) => (
+        <ReportReview key={r.id} item={r} onDone={load} />
       ))}
     </>
   );
@@ -127,18 +127,6 @@ function QueueTab({ onChange }: { onChange: () => void }) {
 function ReportReview({ item, onDone }: { item: AdminQueueReport; onDone: () => void }) {
   const dialog = useDialog();
   const [busy, setBusy] = useState(false);
-  const photoPending = Boolean(item.photoUrl) && !item.photoApproved;
-  async function releaseOnly() {
-    setBusy(true);
-    try {
-      await api.admin.releasePhoto(item.photoUrl!.split('/').pop()!);
-      dialog.toast('Foto freigegeben, die Meldung entscheiden weiter die Mitschüler vor Ort');
-      onDone();
-    } catch (e) {
-      await dialog.error(e);
-      setBusy(false);
-    }
-  }
   async function act(action: 'akzeptieren' | 'ablehnen' | 'erledigt', deletePhoto = false) {
     if (deletePhoto) {
       const ok = await dialog.confirm({ title: 'Foto löschen?', body: 'Die Meldung wird abgelehnt und das Foto endgültig gelöscht.', confirmLabel: 'Ablehnen und löschen', danger: true });
@@ -165,18 +153,12 @@ function ReportReview({ item, onDone }: { item: AdminQueueReport; onDone: () => 
           {relativeTime(item.createdAt)}
           {item.by ? `, von ${item.by}` : ''}, vor Ort: {item.votes.yes}× stimmt, {item.votes.no}× stimmt nicht
         </p>
-        {photoPending ? <p class="tag tag--hinweis">Foto noch nicht freigegeben, nur für dich sichtbar</p> : null}
         {item.note ? <p>„{item.note}“</p> : null}
         <Verdict ai={item.ai} />
         <div class="row">
           <Button busy={busy} onClick={() => void act('akzeptieren')}>
-            {photoPending ? 'Bestätigen und Foto freigeben' : 'Bestätigen'}
+            Meldung bestätigen
           </Button>
-          {photoPending ? (
-            <Button variant="secondary" disabled={busy} onClick={() => void releaseOnly()}>
-              Nur Foto freigeben
-            </Button>
-          ) : null}
           <Button variant="secondary" disabled={busy} onClick={() => void act('ablehnen')}>
             Ablehnen
           </Button>
@@ -197,13 +179,18 @@ function PhotoReview({ item, onDone }: { item: AdminQueuePhoto; onDone: () => vo
   const [busy, setBusy] = useState(false);
   async function act(release: boolean) {
     if (!release) {
-      const ok = await dialog.confirm({ title: 'Foto löschen?', body: 'Das Foto wird endgültig gelöscht. Die Meldung bzw. Schließung bleibt bestehen.', confirmLabel: 'Löschen', danger: true });
+      const ok = await dialog.confirm({
+        title: 'Foto löschen?',
+        body: 'Das Foto wird endgültig gelöscht. Braucht die Meldung ein Foto (z. B. Verschmutzt), wird sie mit abgelehnt; sonst erscheint sie ohne Foto.',
+        confirmLabel: 'Löschen',
+        danger: true,
+      });
       if (!ok) return;
     }
     setBusy(true);
     try {
       await (release ? api.admin.releasePhoto(item.id) : api.admin.deletePhoto(item.id));
-      dialog.toast(release ? 'Foto freigegeben' : 'Foto gelöscht');
+      dialog.toast(release ? 'Foto freigegeben, die Meldung ist jetzt für alle sichtbar' : 'Foto gelöscht');
       onDone();
     } catch (e) {
       await dialog.error(e);

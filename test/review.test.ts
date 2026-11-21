@@ -35,3 +35,16 @@ describe('Zustand mit unbestätigten Meldungen', () => {
     expect(deriveCondition({ isOpen: true, openReportKinds: ['verstopft'], unconfirmedKinds: [], recentRatings: none })).toBe('kritisch');
   });
 });
+
+import { reportLive } from '../src/worker/domain/review';
+
+describe('Erst Foto, dann Meldung', () => {
+  it('Meldung ohne Foto ist sofort sichtbar', () => {
+    expect(reportLive({ hasPhoto: false, photoApproved: false, photoDeleted: false })).toBe(true);
+  });
+  it('Meldung mit Foto erst nach Freigabe (oder wenn das Foto gelöscht wurde)', () => {
+    expect(reportLive({ hasPhoto: true, photoApproved: false, photoDeleted: false })).toBe(false);
+    expect(reportLive({ hasPhoto: true, photoApproved: true, photoDeleted: false })).toBe(true);
+    expect(reportLive({ hasPhoto: true, photoApproved: false, photoDeleted: true })).toBe(true);
+  });
+});
