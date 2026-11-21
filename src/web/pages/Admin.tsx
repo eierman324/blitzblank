@@ -113,8 +113,8 @@ function QueueTab({ onChange }: { onChange: () => void }) {
       {queue.cleanings.map((c) => (
         <CleaningReview key={c.id} item={c} onDone={load} />
       ))}
-      <h2>1. Fotos zur Freigabe ({queue.photos.length})</h2>
-      {queue.photos.length === 0 ? <p class="empty">Kein Foto wartet auf Freigabe.</p> : null}
+      {/* Fotos von Meldungen stehen unter „Foto unbestätigt“; Schließungen haben keine Meldung, daher eigener Abschnitt */}
+      {queue.photos.length > 0 ? <h2>Fotos von Schließungen ({queue.photos.length})</h2> : null}
       {queue.photos.map((p) => (
         <PhotoReview key={p.id} item={p} onDone={load} />
       ))}
@@ -158,7 +158,7 @@ function ReportsList({ round, onDone }: { round: number; onDone: () => void }) {
     <section class="admin-reports" aria-labelledby="admin-reports-title">
       <div class="admin-reports__head">
         <h2 id="admin-reports-title">
-          2. Meldungen{items ? ` (${items.length}${items.length === 100 ? '+' : ''})` : ''}
+          Meldungen{items ? ` (${items.length}${items.length === 100 ? '+' : ''})` : ''}
         </h2>
         <label class="admin-reports__filter">
           <span class="visually-hidden">Status filtern</span>

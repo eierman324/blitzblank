@@ -93,7 +93,7 @@ async function queue(ctx: AuthedCtx): Promise<Response> {
        LEFT JOIN status_events e ON e.photo_id = p.id
        JOIN toilets t ON t.id = COALESCE(r.toilet_id, e.toilet_id)
        LEFT JOIN users u ON u.id = p.user_id
-       WHERE p.approved_at IS NULL AND p.deleted_at IS NULL AND (r.id IS NOT NULL OR e.id IS NOT NULL)
+       WHERE p.approved_at IS NULL AND p.deleted_at IS NULL AND e.id IS NOT NULL
        ORDER BY p.created_at ASC LIMIT 50`,
     ),
   ]);
