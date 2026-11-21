@@ -26,3 +26,15 @@ export const DIRTY_RATING_CONFIRMS: readonly ReportKind[] = ['verschmutzt', 'bes
 export function photoVisible(p: { approved: boolean; mine: boolean; admin: boolean }): boolean {
   return p.approved || p.mine || p.admin;
 }
+
+/**
+ * Ist eine Meldung „live“, also für alle sichtbar und abstimmbar?
+ * Mit Foto erst, wenn das Foto freigegeben (oder gelöscht) ist – erst Foto, dann Meldung.
+ */
+export function reportLive(p: { hasPhoto: boolean; photoApproved: boolean; photoDeleted: boolean }): boolean {
+  return !p.hasPhoto || p.photoApproved || p.photoDeleted;
+}
+
+/** Dieselbe Regel als SQL-Bedingung für eine Meldung mit dem Alias `r`. */
+export const LIVE_REPORT_SQL = (r = 'r'): string =>
+  `(${r}.photo_id IS NULL OR EXISTS (SELECT 1 FROM photos lp WHERE lp.id = ${r}.photo_id AND (lp.approved_at IS NOT NULL OR lp.deleted_at IS NOT NULL)))`;

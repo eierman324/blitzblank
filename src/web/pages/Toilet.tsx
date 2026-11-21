@@ -384,11 +384,17 @@ function ReportItem({ report, loggedIn, qrKey, onDone }: { report: ReportView; l
       <div class="report__body">
         <p>
           <span class="report__kind">{REPORT_KIND_LABELS[report.kind]}</span> <span class="muted">{relativeTime(report.createdAt)}</span>
-          {unconfirmed ? <span class="tag tag--hinweis">unbestätigt</span> : null}
+          {report.waitingForPhoto ? (
+            <span class="tag tag--leit">erscheint nach Foto-Freigabe</span>
+          ) : unconfirmed ? (
+            <span class="tag tag--hinweis">unbestätigt</span>
+          ) : null}
           {report.photoUrl && report.photoPending ? <span class="tag tag--leit">Foto nur für dich sichtbar</span> : null}
         </p>
         {report.note ? <p class="report__note">„{report.note}“</p> : null}
-        {unconfirmed ? (
+        {report.waitingForPhoto ? (
+          <p class="muted">Nur du{report.mine ? '' : ' und die Admins'} siehst diese Meldung, bis das Foto freigegeben ist.</p>
+        ) : unconfirmed ? (
           <p class="muted">
             {voteText}
             {report.mine ? ', deine Meldung' : ''}
@@ -398,7 +404,7 @@ function ReportItem({ report, loggedIn, qrKey, onDone }: { report: ReportView; l
         ) : null}
         {loggedIn ? (
           <div class="row">
-            {unconfirmed && !report.mine && report.myVote === null && qrKey ? (
+            {unconfirmed && !report.waitingForPhoto && !report.mine && report.myVote === null && qrKey ? (
               <>
                 <Button variant="secondary" busy={busy === 'stimmt'} disabled={busy !== null} onClick={() => void vote('stimmt')}>
                   Stimmt (+{POINTS.confirm})

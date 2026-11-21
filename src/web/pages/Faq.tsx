@@ -304,14 +304,15 @@ function groups(aiEnabled: boolean, cleaningEnabled: boolean): Group[] {
           a: (
             <>
               <p>
-                Deine Meldung ist sofort für alle sichtbar, aber als „unbestätigt“. Wer danach in die Toilette kommt und den QR-Code scannt, kann sagen „stimmt“
+                Ohne Foto ist deine Meldung sofort für alle sichtbar, mit Foto erst, wenn das Foto freigegeben ist. Sie steht dann als „unbestätigt“ da. Wer
+                danach in die Toilette kommt und den QR-Code scannt, kann sagen „stimmt“
                 oder „stimmt nicht“. Bei {LIMITS.confirmationsToVerify}× „stimmt“ ist sie bestätigt und du bekommst deine Punkte, bei{' '}
                 {LIMITS.rejectionsToDismiss}× „stimmt nicht“ wird sie abgelehnt. Das gilt für Meldungen mit und ohne Foto.
               </p>
               <p>
                 {aiEnabled
-                  ? 'Hast du ein Foto gemacht, prüft es zuerst eine KI. Zeigt es das Problem eindeutig, ist die Meldung sofort bestätigt. Ist sie unsicher, schaut ein Admin auf das Foto.'
-                  : 'Hast du ein Foto gemacht, sieht es zuerst nur ein Admin. Die anderen sehen es erst, wenn er es freigegeben hat.'}
+                  ? 'Hast du ein Foto gemacht, prüft es zuerst eine KI. Zeigt es das Problem eindeutig, ist die Meldung sofort bestätigt. Ist sie unsicher, gibt ein Admin das Foto frei, und erst dann erscheint deine Meldung.'
+                  : 'Hast du ein Foto gemacht, gibt es zuerst ein Admin frei. Erst dann erscheint deine Meldung für alle und kann bestätigt werden. Ob die Meldung stimmt, entscheiden danach getrennt davon die Leute vor Ort oder ein Admin.'}
               </p>
             </>
           ),

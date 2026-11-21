@@ -10,7 +10,7 @@ import { HttpError, json, readJson } from '../lib/http';
 import { daysAgo, minutesAgo, nowIso } from '../lib/time';
 import type { AuthedCtx, Ctx, Router } from '../router';
 import { awardStmt, countToday } from '../services/points';
-import { photoVisible } from '../domain/review';
+import { LIVE_REPORT_SQL, photoVisible } from '../domain/review';
 import { claimPhoto, photoUrl } from '../services/photos';
 import { getToilet, listToilets, stripRow } from '../services/toilets';
 
@@ -32,12 +32,14 @@ async function detail(ctx: Ctx): Promise<Response> {
       `SELECT r.id, r.kind, r.note, r.status, r.photo_id, p.deleted_at AS photo_deleted, p.approved_at AS photo_approved, r.created_at, r.resolved_at, r.user_id,
               (SELECT COUNT(*) FROM report_confirmations c WHERE c.report_id = r.id AND c.vote = 1) AS yes,
               (SELECT COUNT(*) FROM report_confirmations c WHERE c.report_id = r.id AND c.vote = -1) AS no,
-              (SELECT c.vote FROM report_confirmations c WHERE c.report_id = r.id AND c.user_id = ?2) AS my_vote
+              (SELECT c.vote FROM report_confirmations c WHERE c.report_id = r.id AND c.user_id = ?2) AS my_vote,
+              ${LIVE_REPORT_SQL('r')} AS live
        FROM reports r LEFT JOIN photos p ON p.id = r.photo_id
        WHERE r.toilet_id = ?1 AND (r.status IN ('pruefung', 'offen') OR (r.created_at > ?3 AND (r.status = 'erledigt' OR r.user_id = ?2)))
+         AND (${LIVE_REPORT_SQL('r')} OR r.user_id = ?2 OR ?4 = 1)
        ORDER BY CASE WHEN r.status IN ('pruefung', 'offen') THEN 0 ELSE 1 END, r.created_at DESC
        LIMIT 40`,
-    ).bind(toiletId, me, since),
+    ).bind(toiletId, me, since, user?.role === 'admin' ? 1 : 0),
     env.DB.prepare(
       `SELECT c.id, c.status, c.points, c.created_at, c.user_id, u.nickname, u.leaderboard_opt_in,
               c.before_photo_id, pb.deleted_at AS before_deleted, c.after_photo_id, pa.deleted_at AS after_deleted
@@ -59,7 +61,7 @@ async function detail(ctx: Ctx): Promise<Response> {
   type ReportRow = {
     id: number; kind: ReportView['kind']; note: string | null; status: ReportView['status']; photo_id: string | null;
     photo_deleted: string | null; photo_approved: string | null; created_at: string; resolved_at: string | null; user_id: number | null;
-    yes: number; no: number; my_vote: number | null;
+    yes: number; no: number; my_vote: number | null; live: number;
   };
   type CleaningRow = {
     id: number; status: CleaningView['status']; points: number; created_at: string; user_id: number | null; nickname: string | null;
@@ -90,6 +92,7 @@ async function detail(ctx: Ctx): Promise<Response> {
       photoPending: p.pending,
       votes: { yes: r.yes, no: r.no },
       myVote: r.my_vote === 1 ? ('stimmt' as const) : r.my_vote === -1 ? ('stimmt_nicht' as const) : null,
+      waitingForPhoto: r.live !== 1,
       mine: r.user_id === me,
       createdAt: r.created_at,
       resolvedAt: r.resolved_at,

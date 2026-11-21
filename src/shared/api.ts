@@ -81,6 +81,8 @@ export interface ReportView {
   photoPending: boolean;
   votes: { yes: number; no: number };
   myVote: 'stimmt' | 'stimmt_nicht' | null;
+  /** Foto noch nicht freigegeben: Meldung ist für andere noch unsichtbar (sehen nur Melder und Admins) */
+  waitingForPhoto: boolean;
   mine: boolean;
   createdAt: string;
   resolvedAt: string | null;

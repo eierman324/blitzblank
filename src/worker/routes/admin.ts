@@ -19,11 +19,12 @@
 import { renderSVG } from 'uqr';
 import { z } from 'zod';
 import type { AdminQueue, AdminQueueCleaning, AdminQueuePhoto, AdminQueueReport, AdminStats, AdminToilet, AdminUser, AiVerdict } from '../../shared/api';
-import { REPORT_KIND_LABELS, type ReportKind } from '../../shared/rules';
+import { PHOTO_REQUIRED_KINDS, REPORT_KIND_LABELS, type ReportKind } from '../../shared/rules';
 import { randomHex } from '../lib/crypto';
 import { HttpError, json, readJson } from '../lib/http';
 import { daysAgo, nowIso, startOfBerlinDay } from '../lib/time';
 import type { AuthedCtx, Router } from '../router';
+import { LIVE_REPORT_SQL } from '../domain/review';
 import { approvePhoto, deletePhoto, photoUrl } from '../services/photos';
 import { award } from '../services/points';
 import { getToilet, listToilets, stripRow } from '../services/toilets';
@@ -53,9 +54,9 @@ async function stats(ctx: AuthedCtx): Promise<Response> {
        (SELECT COUNT(*) FROM reports WHERE created_at >= ?1) AS reportsToday,
        (SELECT COUNT(*) FROM cleanings WHERE status = 'bestaetigt' AND created_at >= ?2) AS cleaningsWeek,
        (SELECT COUNT(*) FROM visits WHERE created_at >= ?1) AS visitsToday,
-       (SELECT COUNT(*) FROM reports WHERE status = 'pruefung') + (SELECT COUNT(*) FROM cleanings WHERE status = 'pruefung')
+       (SELECT COUNT(*) FROM reports r WHERE r.status = 'pruefung' AND ${LIVE_REPORT_SQL('r')}) + (SELECT COUNT(*) FROM cleanings WHERE status = 'pruefung')
          + (SELECT COUNT(*) FROM photos p WHERE p.approved_at IS NULL AND p.deleted_at IS NULL
-              AND (EXISTS (SELECT 1 FROM reports r WHERE r.photo_id = p.id AND r.status = 'offen')
+              AND (EXISTS (SELECT 1 FROM reports r WHERE r.photo_id = p.id AND r.status IN ('pruefung', 'offen'))
                    OR EXISTS (SELECT 1 FROM status_events e WHERE e.photo_id = p.id))) AS queue`,
   )
     .bind(today, daysAgo(7))
@@ -72,7 +73,7 @@ async function queue(ctx: AuthedCtx): Promise<Response> {
               (SELECT COUNT(*) FROM report_confirmations c WHERE c.report_id = r.id AND c.vote = -1) AS no
        FROM reports r JOIN toilets t ON t.id = r.toilet_id
        LEFT JOIN photos p ON p.id = r.photo_id LEFT JOIN users u ON u.id = r.user_id
-       WHERE r.status = 'pruefung' ORDER BY r.created_at ASC LIMIT 50`,
+       WHERE r.status = 'pruefung' AND ${LIVE_REPORT_SQL('r')} ORDER BY r.created_at ASC LIMIT 50`,
     ),
     env.DB.prepare(
       `SELECT c.id, t.name AS toilet, c.note, c.ai_verdict, c.created_at, u.nickname,
@@ -82,11 +83,11 @@ async function queue(ctx: AuthedCtx): Promise<Response> {
        LEFT JOIN users u ON u.id = c.user_id
        WHERE c.status = 'pruefung' ORDER BY c.created_at ASC LIMIT 50`,
     ),
-    // Fotos, die noch niemand freigegeben hat, deren Meldung aber schon entschieden ist, und Fotos von Schließungen
+    // Erst Foto, dann Meldung: alle noch nicht freigegebenen Fotos von Meldungen und Schließungen
     env.DB.prepare(
-      `SELECT p.id, p.created_at, u.nickname, t.name AS toilet, r.kind, r.note AS report_note, e.note AS event_note, e.id AS event_id
+      `SELECT p.id, p.created_at, u.nickname, t.name AS toilet, r.kind, r.status AS report_status, r.note AS report_note, e.note AS event_note, e.id AS event_id
        FROM photos p
-       LEFT JOIN reports r ON r.photo_id = p.id AND r.status = 'offen'
+       LEFT JOIN reports r ON r.photo_id = p.id AND r.status IN ('pruefung', 'offen')
        LEFT JOIN status_events e ON e.photo_id = p.id
        JOIN toilets t ON t.id = COALESCE(r.toilet_id, e.toilet_id)
        LEFT JOIN users u ON u.id = p.user_id
@@ -99,7 +100,10 @@ async function queue(ctx: AuthedCtx): Promise<Response> {
     id: number; toilet: string; kind: ReportKind; note: string | null; photo_id: string | null; photo_deleted: string | null; photo_approved: string | null;
     ai_verdict: string | null; created_at: string; nickname: string | null; yes: number; no: number;
   };
-  type P = { id: string; created_at: string; nickname: string | null; toilet: string; kind: ReportKind | null; report_note: string | null; event_note: string | null; event_id: number | null };
+  type P = {
+    id: string; created_at: string; nickname: string | null; toilet: string; kind: ReportKind | null; report_status: string | null;
+    report_note: string | null; event_note: string | null; event_id: number | null;
+  };
   type C = { id: number; toilet: string; note: string | null; ai_verdict: string | null; created_at: string; nickname: string | null; before_photo_id: string; before_deleted: string | null; after_photo_id: string; after_deleted: string | null };
 
   const body: AdminQueue = {
@@ -137,7 +141,11 @@ async function queue(ctx: AuthedCtx): Promise<Response> {
         id: p.id,
         url: photoUrl(p.id)!,
         toilet: p.toilet,
-        context: p.event_id ? 'Foto zur Schließung' : `Foto zur bestätigten Meldung „${p.kind ? REPORT_KIND_LABELS[p.kind] : ''}“`,
+        context: p.event_id
+          ? 'Foto zur Schließung'
+          : p.report_status === 'pruefung'
+            ? `Foto zur Meldung „${p.kind ? REPORT_KIND_LABELS[p.kind] : ''}“ (Meldung erscheint erst nach Freigabe)`
+            : `Foto zur bestätigten Meldung „${p.kind ? REPORT_KIND_LABELS[p.kind] : ''}“`,
         note: p.event_id ? p.event_note : p.report_note,
         by: p.nickname,
         createdAt: p.created_at,
@@ -335,7 +343,11 @@ async function releasePhoto(ctx: AuthedCtx): Promise<Response> {
 }
 
 async function removePhoto(ctx: AuthedCtx): Promise<Response> {
-  await deletePhoto(ctx.env, ctx.params.id!);
+  const id = ctx.params.id!;
+  // Meldung, die ohne Foto nicht gültig wäre und noch nicht entschieden ist: mit ablehnen
+  const r = await ctx.env.DB.prepare("SELECT id, kind FROM reports WHERE photo_id = ? AND status = 'pruefung'").bind(id).first<{ id: number; kind: ReportKind }>();
+  if (r && PHOTO_REQUIRED_KINDS.includes(r.kind)) await rejectReport(ctx.env, r.id, { deletePhoto: true });
+  else await deletePhoto(ctx.env, id);
   return json({ ok: true });
 }
 

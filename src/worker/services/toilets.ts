@@ -1,3 +1,4 @@
+import { LIVE_REPORT_SQL } from '../domain/review';
 import type { ToiletCondition, ToiletSummary } from '../../shared/api';
 import { CRITICAL_KINDS, type ReportKind } from '../../shared/rules';
 import { HttpError } from '../lib/http';
@@ -64,7 +65,7 @@ export async function listToilets(db: D1Database, opts: { includeInactive?: bool
 
   const [toilets, reports, cleanings, ratings] = await db.batch([
     db.prepare(`SELECT ${TOILET_COLUMNS} FROM toilets ${whereSql} ORDER BY sort, name`).bind(...binds),
-    db.prepare("SELECT toilet_id, kind, status FROM reports WHERE status IN ('pruefung', 'offen')"),
+    db.prepare(`SELECT r.toilet_id, r.kind, r.status FROM reports r WHERE r.status IN ('pruefung', 'offen') AND ${LIVE_REPORT_SQL('r')}`),
     db.prepare("SELECT toilet_id, MAX(created_at) AS last FROM cleanings WHERE status = 'bestaetigt' GROUP BY toilet_id"),
     db.prepare('SELECT toilet_id, rating, COUNT(*) AS n FROM visits WHERE rating IS NOT NULL AND created_at > ? GROUP BY toilet_id, rating').bind(since),
   ]);

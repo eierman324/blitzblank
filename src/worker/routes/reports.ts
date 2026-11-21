@@ -7,7 +7,7 @@ import { z } from 'zod';
 import type { ActionResult } from '../../shared/api';
 import { LIMITS, PHOTO_REQUIRED_KINDS, POINTS, REPORT_KINDS, reportPoints } from '../../shared/rules';
 import { aiEnabled, flag } from '../env';
-import { voteValue } from '../domain/review';
+import { LIVE_REPORT_SQL, voteValue } from '../domain/review';
 import { decideReport } from '../domain/decisions';
 import { HttpError, json, readJson } from '../lib/http';
 import { minutesAgo } from '../lib/time';
@@ -36,10 +36,12 @@ async function create(ctx: AuthedCtx): Promise<Response> {
   const needsPhoto = PHOTO_REQUIRED_KINDS.includes(body.kind);
   if (needsPhoto && !body.photoId) throw new HttpError(400, 'photo_required');
 
+  // Doppelt ist nur, was die Person auch sehen kann: sichtbare Meldungen oder eigene
   const dup = await env.DB.prepare(
-    "SELECT id FROM reports WHERE toilet_id = ? AND kind = ? AND status IN ('pruefung', 'offen') AND created_at > ? ORDER BY created_at DESC LIMIT 1",
+    `SELECT r.id FROM reports r WHERE r.toilet_id = ? AND r.kind = ? AND r.status IN ('pruefung', 'offen') AND r.created_at > ?
+       AND (${LIVE_REPORT_SQL('r')} OR r.user_id = ?) ORDER BY r.created_at DESC LIMIT 1`,
   )
-    .bind(toilet.id, body.kind, minutesAgo(LIMITS.duplicateWindowMinutes))
+    .bind(toilet.id, body.kind, minutesAgo(LIMITS.duplicateWindowMinutes), user.id)
     .first<{ id: number }>();
   if (dup) throw new HttpError(409, 'duplicate_report', { reportId: dup.id });
 
@@ -54,13 +56,12 @@ async function create(ctx: AuthedCtx): Promise<Response> {
 
   // Ohne Foto oder ohne KI: Mitschüler vor Ort bestätigen. Ein Foto sieht vorher nur ein Admin.
   if (!photo) return json({ id, status: 'pruefung', points: 0, message: waiting } satisfies ActionResult);
-  if (!aiEnabled(env)) {
-    return json({ id, status: 'pruefung', points: 0, message: `${waiting} Dein Foto sehen die anderen erst, wenn ein Admin es freigegeben hat.` } satisfies ActionResult);
-  }
+  const afterAdmin = `Danke! Ein Admin schaut sich zuerst dein Foto an. Danach erscheint deine Meldung für alle, und sobald ${LIMITS.confirmationsToVerify} andere vor Ort sie bestätigen, bekommst du ${pts} Punkte.`;
+  if (!aiEnabled(env)) return json({ id, status: 'pruefung', points: 0, message: afterAdmin } satisfies ActionResult);
 
   const verdict = await judgeReport(env, ctx.url.origin, photo, body.kind, body.note || null);
   if (!verdict) {
-    return json({ id, status: 'pruefung', points: 0, message: `${waiting} Die automatische Fotoprüfung hat gerade nicht geklappt, ein Admin schaut sich dein Foto an.` } satisfies ActionResult);
+    return json({ id, status: 'pruefung', points: 0, message: `${afterAdmin} (Die automatische Fotoprüfung hat gerade nicht geklappt.)` } satisfies ActionResult);
   }
 
   const outcome = decideReport(verdict);
@@ -81,7 +82,7 @@ async function create(ctx: AuthedCtx): Promise<Response> {
     return json({ id, status: 'abgelehnt', points: 0, message: `Nicht angenommen: ${verdict.reason}` } satisfies ActionResult);
   }
   await env.DB.prepare('UPDATE reports SET ai_verdict = ? WHERE id = ?').bind(JSON.stringify(stored), id).run();
-  return json({ id, status: 'pruefung', points: 0, message: `${waiting} Die KI ist sich bei deinem Foto nicht sicher (${verdict.reason}), deshalb schaut es sich ein Admin an.` } satisfies ActionResult);
+  return json({ id, status: 'pruefung', points: 0, message: `${afterAdmin} (Die KI war sich nicht sicher: ${verdict.reason})` } satisfies ActionResult);
 }
 
 const VoteBody = z.object({
@@ -95,11 +96,12 @@ async function vote(ctx: AuthedCtx): Promise<Response> {
   const body = await readJson(ctx.request, VoteBody);
   const id = Number(ctx.params.id);
   const report = await env.DB.prepare(
-    'SELECT r.id, r.user_id, r.status, t.qr_key FROM reports r JOIN toilets t ON t.id = r.toilet_id WHERE r.id = ?',
+    `SELECT r.id, r.user_id, r.status, t.qr_key, ${LIVE_REPORT_SQL('r')} AS live FROM reports r JOIN toilets t ON t.id = r.toilet_id WHERE r.id = ?`,
   )
     .bind(id)
-    .first<{ id: number; user_id: number | null; status: string; qr_key: string }>();
-  if (!report) throw new HttpError(404, 'not_found');
+    .first<{ id: number; user_id: number | null; status: string; qr_key: string; live: number }>();
+  // Meldungen mit noch nicht freigegebenem Foto sind für andere unsichtbar
+  if (!report || report.live !== 1) throw new HttpError(404, 'not_found');
   if (flag(env.REQUIRE_QR) && body.key !== report.qr_key) throw new HttpError(403, 'qr_required');
   if (report.user_id === user.id) throw new HttpError(409, 'own_report');
   if (report.status !== 'pruefung') throw new HttpError(409, 'report_closed');
