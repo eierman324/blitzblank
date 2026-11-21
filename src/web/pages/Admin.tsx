@@ -341,6 +341,10 @@ function ToiletsTab() {
               >
                 {t.isOpen ? 'Schließen' : 'Öffnen'}
               </Button>
+              {/* Wie nach dem Scannen: Problem für diese Toilette melden, ohne den QR-Code vor Ort */}
+              <ButtonLink href={`/melden?t=${encodeURIComponent(t.slug)}&k=${new URL(t.qrUrl).searchParams.get('k') ?? ''}`} variant="secondary">
+                Meldungsseite
+              </ButtonLink>
               <Button variant="quiet" onClick={() => void run(() => api.admin.updateToilet(t.slug, { active: !t.active }), t.active ? 'Ausgeblendet' : 'Eingeblendet')}>
                 {t.active ? 'Ausblenden' : 'Einblenden'}
               </Button>
