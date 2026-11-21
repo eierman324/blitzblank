@@ -9,6 +9,7 @@ import { Button, Field, Loading, PageTitle } from '../components/ui';
 import { api } from '../lib/api';
 import { useDialog } from '../lib/dialog';
 import { ApiFailure } from '../lib/errors';
+import { useAdminQrKey } from '../lib/adminMode';
 import { qrKeyFor, rememberQr } from '../lib/qr';
 import { navigate, useLocation } from '../lib/router';
 import { useSession } from '../lib/session';
@@ -25,7 +26,8 @@ export function ReportPage() {
   const slug = query.get('t') ?? '';
   const urlKey = query.get('k');
   if (slug && urlKey) rememberQr(slug, urlKey);
-  const key = slug ? qrKeyFor(slug) : null;
+  const adminKey = useAdminQrKey(slug);
+  const key = (slug ? qrKeyFor(slug) : null) ?? adminKey;
 
   useEffect(() => {
     // Schlüssel nicht in der Adresszeile stehen lassen

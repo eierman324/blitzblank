@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'preact/hooks';
-import type { ActionResult, ReportView, ToiletDetail } from '../../shared/api';
+import type { ActionResult, AdminReport, ReportView, ToiletDetail } from '../../shared/api';
 import { POINTS, REPORT_KIND_LABELS, type VisitRating } from '../../shared/rules';
 import { GenderIcon, IconBroom, IconCheck, IconDoor, IconFlag, IconQr } from '../components/icons';
 import { CONDITION_TEXT, LockIndicator } from '../components/LockIndicator';
@@ -10,6 +10,8 @@ import { useDialog } from '../lib/dialog';
 import { errorText } from '../lib/errors';
 import { dateTime, relativeTime } from '../lib/format';
 import { Link, navigate, useLocation } from '../lib/router';
+import { AdminReportItem, categoryOf } from '../components/AdminReportItem';
+import { useAdminMode, useAdminQrKey } from '../lib/adminMode';
 import { qrKeyFor, rememberQr } from '../lib/qr';
 import { useSession } from '../lib/session';
 
@@ -19,7 +21,10 @@ export function ToiletPage({ slug }: { slug: string }) {
   // QR-Schlüssel aus der Adresse merken; nach dem Eintragen verschwindet er aus der URL
   const urlKey = query.get('k');
   if (urlKey) rememberQr(slug, urlKey);
-  const qrKey = urlKey ?? qrKeyFor(slug);
+  // Im Admin-Modus gilt man an jeder Toilette als „vor Ort“
+  const adminMode = useAdminMode();
+  const adminKey = useAdminQrKey(slug);
+  const qrKey = urlKey ?? qrKeyFor(slug) ?? adminKey;
   const [toilet, setToilet] = useState<ToiletDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -104,7 +109,9 @@ export function ToiletPage({ slug }: { slug: string }) {
         </section>
       ) : null}
 
-      <section class="block" aria-labelledby="meldungen">
+      {adminMode ? <AdminReports slug={slug} onDone={afterAction} /> : null}
+
+      <section class="block" aria-labelledby="meldungen" hidden={adminMode}>
         <h2 id="meldungen">Offene Meldungen</h2>
         {openReports.length === 0 ? (
           <p class="empty">Gerade ist hier nichts gemeldet.</p>
@@ -327,6 +334,36 @@ function StatusSwitch({ toilet, loggedIn, viaQr, onDone }: { toilet: ToiletDetai
         </Button>
       </div>
     </form>
+  );
+}
+
+/** Admin-Modus: alle offenen Meldungen dieser Toilette (auch unbestätigte, auch mit wartendem Foto) mit Admin-Steuerung */
+function AdminReports({ slug, onDone }: { slug: string; onDone: () => void }) {
+  const [items, setItems] = useState<AdminReport[] | null>(null);
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    api.admin.reports('alle', slug).then(
+      (r) => setItems(r.reports.filter((x) => x.status === 'pruefung' || x.status === 'offen')),
+      () => setItems([]),
+    );
+  }, [slug, round]);
+  const done = () => {
+    setRound((n) => n + 1);
+    onDone();
+  };
+  const order: Record<string, number> = { foto: 0, pruefung: 1, offen: 2 };
+  const sorted = (items ?? []).slice().sort((a, b) => (order[categoryOf(a)] ?? 9) - (order[categoryOf(b)] ?? 9));
+  return (
+    <section class="block" aria-labelledby="admin-meldungen">
+      <h2 id="admin-meldungen">
+        Offene Meldungen <span class="tag tag--leit">Admin-Modus</span>
+      </h2>
+      {items === null ? <Loading /> : null}
+      {items?.length === 0 ? <p class="empty">Gerade ist hier nichts gemeldet.</p> : null}
+      {sorted.map((r) => (
+        <AdminReportItem key={r.id} item={r} onDone={done} />
+      ))}
+    </section>
   );
 }
 

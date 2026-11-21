@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact';
+import { useAdminMode } from '../lib/adminMode';
 import { needsHomeScreen } from '../lib/pwa';
 import { Link, useLocation } from '../lib/router';
 import { useSession } from '../lib/session';
@@ -22,6 +23,7 @@ export function Layout({ children }: { children: ComponentChildren }) {
   const { me, config } = useSession();
   // Auf dem Handy nur als Web-App vom Home-Bildschirm
   const browserOnPhone = needsHomeScreen();
+  const adminMode = useAdminMode();
   const gate = browserOnPhone && !OPEN_IN_BROWSER.includes(path);
   // Putzen erst zeigen, wenn die Einstellungen geladen sind und es eingeschaltet ist
   const nav = NAV.filter((n) => !n.cleaning || config?.cleaningEnabled === true);
@@ -35,6 +37,11 @@ export function Layout({ children }: { children: ComponentChildren }) {
         <Link href="/" class="wordmark" aria-label="Blitzblank – zur Übersicht">
           <span class="wordmark__plate">Blitzblank</span>
         </Link>
+        {adminMode ? (
+          <Link href="/admin" class="admin-badge" title="Admin-Modus ist an – im Admin-Bereich ausschalten">
+            Admin-Modus
+          </Link>
+        ) : null}
         {browserOnPhone ? null : me ? (
           <Link href="/profil" class="points-pill" aria-label={`${me.points.total} ${me.points.total === 1 ? 'Punkt' : 'Punkte'}, zum Profil`}>
             <strong>{me.points.total}</strong> {me.points.total === 1 ? 'Punkt' : 'Punkte'}

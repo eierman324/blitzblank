@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'preact/hooks';
 import type { AdminQueue, AdminQueueCleaning, AdminQueuePhoto, AdminReport, AdminStats, AdminToilet, AdminUser, AiVerdict, ReportStatus } from '../../shared/api';
 import { REPORT_KIND_LABELS } from '../../shared/rules';
 import { LoginRequired } from '../components/Layout';
+import { AdminReportItem as ReportAdminItem, STATUS_LABELS, STATUS_ORDER, Verdict, type Category } from '../components/AdminReportItem';
 import { LockIndicator } from '../components/LockIndicator';
 import { Button, ButtonLink, Field, Loading, Notice, PageTitle } from '../components/ui';
 import { api } from '../lib/api';
@@ -9,6 +10,7 @@ import { useDialog } from '../lib/dialog';
 import { errorText } from '../lib/errors';
 import { relativeTime } from '../lib/format';
 import { navigate, useLocation } from '../lib/router';
+import { useAdminModeSwitch } from '../lib/adminMode';
 import { useSession } from '../lib/session';
 
 type Tab = 'pruefen' | 'toiletten' | 'nutzer';
@@ -23,6 +25,7 @@ export function AdminPage() {
   const { query } = useLocation();
   const tab = (TABS.find((t) => t.id === query.get('tab'))?.id ?? 'pruefen') as Tab;
   const [stats, setStats] = useState<AdminStats | null>(null);
+  const [adminMode, setAdminMode] = useAdminModeSwitch();
 
   const loadStats = useCallback(() => {
     api.admin.stats().then(setStats, () => setStats(null));
@@ -38,6 +41,19 @@ export function AdminPage() {
   return (
     <>
       <PageTitle>Admin</PageTitle>
+      <section class="panel admin-mode">
+        <label class="switch">
+          <input type="checkbox" checked={adminMode} onChange={(e) => setAdminMode(e.currentTarget.checked)} />
+          <span class="switch__track" aria-hidden="true" />
+          <span>
+            <strong>Admin-Modus in der App</strong>
+          </span>
+        </label>
+        <p class="muted">
+          Auf den Toilettenseiten siehst du dann alle offenen Meldungen, auch unbestätigte und solche mit wartendem Foto, und kannst ihren Status direkt ändern.
+          Bewerten, Probleme melden und Abstimmen geht bei jeder Toilette auch ohne QR-Code. Gilt nur auf diesem Gerät.
+        </p>
+      </section>
       {stats ? (
         <dl class="stats">
           <div>
@@ -84,15 +100,6 @@ export function AdminPage() {
   );
 }
 
-function Verdict({ ai }: { ai: AiVerdict | null }) {
-  if (!ai) return <p class="muted">Keine KI-Prüfung.</p>;
-  return (
-    <p class="verdict">
-      <span class={`tag tag--${ai.decision === 'akzeptiert' ? 'frei' : ai.decision === 'abgelehnt' ? 'besetzt' : 'hinweis'}`}>KI: {ai.decision}</span> {ai.reason}
-    </p>
-  );
-}
-
 function QueueTab({ onChange }: { onChange: () => void }) {
   const [queue, setQueue] = useState<AdminQueue | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -122,24 +129,6 @@ function QueueTab({ onChange }: { onChange: () => void }) {
     </>
   );
 }
-
-/** Anzeige-Kategorie: „foto“ ist eine unbestätigte Meldung, deren Foto noch freigegeben werden muss */
-type Category = ReportStatus | 'foto';
-const STATUS_LABELS: Record<Category, string> = {
-  foto: 'Foto unbestätigt',
-  pruefung: 'Unbestätigt',
-  offen: 'Bestätigt',
-  erledigt: 'Erledigt',
-  abgelehnt: 'Abgelehnt',
-};
-const STATUS_ORDER: Category[] = ['foto', 'pruefung', 'offen', 'erledigt', 'abgelehnt'];
-const categoryOf = (r: AdminReport): Category => (r.status === 'pruefung' && r.photoState === 'wartet' ? 'foto' : r.status);
-const PHOTO_STATE_LABELS: Record<AdminReport['photoState'], string> = {
-  keins: 'Ohne Foto',
-  wartet: 'Foto wartet auf Freigabe',
-  freigegeben: 'Foto freigegeben',
-  geloescht: 'Foto gelöscht',
-};
 
 /** 2. Alle Meldungen, nach Status gefiltert; Status per Dropdown änderbar */
 function ReportsList({ round, onDone }: { round: number; onDone: () => void }) {
@@ -179,104 +168,6 @@ function ReportsList({ round, onDone }: { round: number; onDone: () => void }) {
         <ReportAdminItem key={r.id} item={r} onDone={onDone} />
       ))}
     </section>
-  );
-}
-
-function ReportAdminItem({ item, onDone }: { item: AdminReport; onDone: () => void }) {
-  const dialog = useDialog();
-  const [busy, setBusy] = useState(false);
-
-  const category = categoryOf(item);
-
-  async function changeStatus(status: Category) {
-    if (status === category || status === 'foto') return;
-    setBusy(true);
-    try {
-      // Von „Foto unbestätigt“ nach „Unbestätigt“ heißt: Foto freigeben, die Meldung erscheint
-      if (category === 'foto' && status === 'pruefung') await api.admin.releasePhoto(item.photoId!);
-      else await api.admin.setReportStatus(item.id, status);
-      dialog.toast(`Status: ${STATUS_LABELS[status]}`);
-      onDone();
-    } catch (e) {
-      await dialog.error(e);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function photo(action: 'freigeben' | 'loeschen') {
-    if (action === 'loeschen') {
-      const ok = await dialog.confirm({
-        title: 'Foto löschen?',
-        body: 'Das Foto wird endgültig gelöscht. Ist die Meldung noch unbestätigt und braucht ein Foto, wird sie mit abgelehnt.',
-        confirmLabel: 'Foto löschen',
-        danger: true,
-      });
-      if (!ok) return;
-    }
-    setBusy(true);
-    try {
-      await (action === 'freigeben' ? api.admin.releasePhoto(item.photoId!) : api.admin.deletePhoto(item.photoId!));
-      dialog.toast(action === 'freigeben' ? 'Foto freigegeben' : 'Foto gelöscht');
-      onDone();
-    } catch (e) {
-      await dialog.error(e);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const photoTag = item.photoState === 'wartet' ? 'tag--hinweis' : item.photoState === 'freigegeben' ? 'tag--frei' : 'tag--leit';
-
-  return (
-    <article class={`review review--${category}`}>
-      {item.photoUrl ? <img class="review__photo" src={item.photoUrl} alt={`Foto: ${REPORT_KIND_LABELS[item.kind]}`} loading="lazy" /> : null}
-      <div class="review__body">
-        <div class="review__title-row">
-          <h3>
-            {REPORT_KIND_LABELS[item.kind]}, {item.toilet}
-          </h3>
-          <label class="review__status">
-            <span class="visually-hidden">Status ändern</span>
-            <select
-              class={`input input--small status-select status-select--${category}`}
-              value={category}
-              disabled={busy}
-              onChange={(e) => void changeStatus(e.currentTarget.value as Category)}
-            >
-              {STATUS_ORDER.map((s) => (
-                // „Foto unbestätigt“ lässt sich nicht wählen, nur verlassen (Foto freigeben oder entscheiden)
-                <option key={s} value={s} disabled={s === 'foto' && category !== 'foto'}>
-                  {STATUS_LABELS[s]}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <p class="muted">
-          {relativeTime(item.createdAt)}
-          {item.by ? `, von ${item.by}` : ''} · vor Ort {item.votes.yes}× stimmt, {item.votes.no}× stimmt nicht
-          {item.points > 0 ? ` · ${item.points} Punkte vergeben` : ''}
-        </p>
-        <p>
-          <span class={`tag ${photoTag}`}>{PHOTO_STATE_LABELS[item.photoState]}</span>
-        </p>
-        {item.note ? <p>„{item.note}“</p> : null}
-        <Verdict ai={item.ai} />
-        {item.photoUrl ? (
-          <div class="row">
-            {item.photoState === 'wartet' ? (
-              <Button variant="secondary" disabled={busy} onClick={() => void photo('freigeben')}>
-                Foto freigeben
-              </Button>
-            ) : null}
-            <Button variant="danger" disabled={busy} onClick={() => void photo('loeschen')}>
-              Foto löschen
-            </Button>
-          </div>
-        ) : null}
-      </div>
-    </article>
   );
 }
 
