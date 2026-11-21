@@ -2465,3 +2465,22 @@ details.block > summary + * {
 .block[hidden] {
   display: none;
 }
+
+/* Admin: Meldung bearbeiten, Toiletten-Werkzeuge */
+.kind-select {
+  width: auto;
+  min-width: 12rem;
+  padding-right: 32px;
+}
+
+.admin-tools {
+  border-color: var(--hinweis);
+}
+
+.admin-tools h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--t-lg);
+}

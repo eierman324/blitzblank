@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'preact/hooks';
 import type { AdminQueue, AdminQueueCleaning, AdminQueuePhoto, AdminReport, AdminStats, AdminToilet, AdminUser, AiVerdict, ReportStatus } from '../../shared/api';
 import { REPORT_KIND_LABELS } from '../../shared/rules';
 import { LoginRequired } from '../components/Layout';
-import { AdminReportItem as ReportAdminItem, STATUS_LABELS, STATUS_ORDER, Verdict, type Category } from '../components/AdminReportItem';
+import { AdminReportsList, Verdict } from '../components/AdminReportItem';
 import { LockIndicator } from '../components/LockIndicator';
 import { Button, ButtonLink, Field, Loading, Notice, PageTitle } from '../components/ui';
 import { api } from '../lib/api';
@@ -125,49 +125,8 @@ function QueueTab({ onChange }: { onChange: () => void }) {
       {queue.photos.map((p) => (
         <PhotoReview key={p.id} item={p} onDone={load} />
       ))}
-      <ReportsList round={round} onDone={load} />
+      <AdminReportsList round={round} onDone={load} initialFilter="foto" />
     </>
-  );
-}
-
-/** 2. Alle Meldungen, nach Status gefiltert; Status per Dropdown änderbar */
-function ReportsList({ round, onDone }: { round: number; onDone: () => void }) {
-  const [filter, setFilter] = useState<Category | 'alle'>('foto');
-  const [items, setItems] = useState<AdminReport[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    setItems(null);
-    api.admin.reports(filter).then(
-      (r) => (setItems(r.reports), setError(null)),
-      (e) => setError(errorText(e)),
-    );
-  }, [filter, round]);
-
-  return (
-    <section class="admin-reports" aria-labelledby="admin-reports-title">
-      <div class="admin-reports__head">
-        <h2 id="admin-reports-title">
-          Meldungen{items ? ` (${items.length}${items.length === 100 ? '+' : ''})` : ''}
-        </h2>
-        <label class="admin-reports__filter">
-          <span class="visually-hidden">Status filtern</span>
-          <select class="input input--small" value={filter} onChange={(e) => setFilter(e.currentTarget.value as Category | 'alle')}>
-            {STATUS_ORDER.map((s) => (
-              <option key={s} value={s}>
-                {STATUS_LABELS[s]}
-              </option>
-            ))}
-            <option value="alle">Alle</option>
-          </select>
-        </label>
-      </div>
-      {error ? <Notice tone="error">{error}</Notice> : null}
-      {!items && !error ? <Loading /> : null}
-      {items?.length === 0 ? <p class="empty">Keine Meldungen mit diesem Status.</p> : null}
-      {items?.map((r) => (
-        <ReportAdminItem key={r.id} item={r} onDone={onDone} />
-      ))}
-    </section>
   );
 }
 
