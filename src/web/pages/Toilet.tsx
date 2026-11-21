@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'preact/hooks';
-import type { ActionResult, AdminReport, ReportView, ToiletDetail } from '../../shared/api';
+import type { ActionResult, ReportView, ToiletDetail } from '../../shared/api';
 import { POINTS, REPORT_KIND_LABELS, type VisitRating } from '../../shared/rules';
 import { GenderIcon, IconBroom, IconCheck, IconDoor, IconFlag, IconQr } from '../components/icons';
 import { CONDITION_TEXT, LockIndicator } from '../components/LockIndicator';
@@ -10,7 +10,8 @@ import { useDialog } from '../lib/dialog';
 import { errorText } from '../lib/errors';
 import { dateTime, relativeTime } from '../lib/format';
 import { Link, navigate, useLocation } from '../lib/router';
-import { AdminReportItem, categoryOf } from '../components/AdminReportItem';
+import { AdminReportsList } from '../components/AdminReportItem';
+import { AdminToiletTools } from '../components/AdminToiletTools';
 import { useAdminMode, useAdminQrKey } from '../lib/adminMode';
 import { qrKeyFor, rememberQr } from '../lib/qr';
 import { useSession } from '../lib/session';
@@ -25,6 +26,8 @@ export function ToiletPage({ slug }: { slug: string }) {
   const adminMode = useAdminMode();
   const adminKey = useAdminQrKey(slug);
   const qrKey = urlKey ?? qrKeyFor(slug) ?? adminKey;
+  // Per QR-Code (innen) kann man nicht „geschlossen“ melden – im Admin-Modus schon
+  const insideViaQr = Boolean(qrKey) && !adminMode;
   const [toilet, setToilet] = useState<ToiletDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -86,7 +89,7 @@ export function ToiletPage({ slug }: { slug: string }) {
       ) : null}
 
       {/* Von außen: eine Karte statt vieler einzelner Hinweise */}
-      {!qrKey || !toilet.isOpen ? (
+      {!insideViaQr || !toilet.isOpen ? (
         <section class="card-list" aria-label="Was du hier tun kannst">
           {!qrKey ? (
             <div class="card-row">
@@ -105,11 +108,16 @@ export function ToiletPage({ slug }: { slug: string }) {
               </ButtonLink>
             </div>
           ) : null}
-          <StatusSwitch toilet={toilet} loggedIn={Boolean(me)} viaQr={Boolean(qrKey)} onDone={afterAction} />
+          <StatusSwitch toilet={toilet} loggedIn={Boolean(me)} viaQr={insideViaQr} onDone={afterAction} />
         </section>
       ) : null}
 
-      {adminMode ? <AdminReports slug={slug} onDone={afterAction} /> : null}
+      {adminMode ? (
+        <>
+          <AdminToiletTools toilet={toilet} onDone={afterAction} />
+          <AdminReportsList toilet={slug} onDone={afterAction} initialFilter="alle" title="Meldungen (Admin)" />
+        </>
+      ) : null}
 
       <section class="block" aria-labelledby="meldungen" hidden={adminMode}>
         <h2 id="meldungen">Offene Meldungen</h2>
@@ -153,7 +161,7 @@ export function ToiletPage({ slug }: { slug: string }) {
         </section>
       ) : null}
 
-      {closedReports.length > 0 ? (
+      {closedReports.length > 0 && !adminMode ? (
         <details class="block">
           <summary>Erledigte Meldungen ({closedReports.length})</summary>
           <ul class="reports reports--closed">
@@ -334,36 +342,6 @@ function StatusSwitch({ toilet, loggedIn, viaQr, onDone }: { toilet: ToiletDetai
         </Button>
       </div>
     </form>
-  );
-}
-
-/** Admin-Modus: alle offenen Meldungen dieser Toilette (auch unbestätigte, auch mit wartendem Foto) mit Admin-Steuerung */
-function AdminReports({ slug, onDone }: { slug: string; onDone: () => void }) {
-  const [items, setItems] = useState<AdminReport[] | null>(null);
-  const [round, setRound] = useState(0);
-  useEffect(() => {
-    api.admin.reports('alle', slug).then(
-      (r) => setItems(r.reports.filter((x) => x.status === 'pruefung' || x.status === 'offen')),
-      () => setItems([]),
-    );
-  }, [slug, round]);
-  const done = () => {
-    setRound((n) => n + 1);
-    onDone();
-  };
-  const order: Record<string, number> = { foto: 0, pruefung: 1, offen: 2 };
-  const sorted = (items ?? []).slice().sort((a, b) => (order[categoryOf(a)] ?? 9) - (order[categoryOf(b)] ?? 9));
-  return (
-    <section class="block" aria-labelledby="admin-meldungen">
-      <h2 id="admin-meldungen">
-        Offene Meldungen <span class="tag tag--leit">Admin-Modus</span>
-      </h2>
-      {items === null ? <Loading /> : null}
-      {items?.length === 0 ? <p class="empty">Gerade ist hier nichts gemeldet.</p> : null}
-      {sorted.map((r) => (
-        <AdminReportItem key={r.id} item={r} onDone={done} />
-      ))}
-    </section>
   );
 }
 

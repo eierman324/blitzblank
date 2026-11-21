@@ -6,6 +6,7 @@
  *   GET   /api/admin/reports?status=             Meldungen nach Status (foto|pruefung|offen|erledigt|abgelehnt|alle)
  *   POST  /api/admin/reports/:id                akzeptieren | ablehnen | erledigt
  *   POST  /api/admin/reports/:id/status         Status direkt setzen
+ *   PATCH /api/admin/reports/:id                Art und Notiz ändern
  *   POST  /api/admin/cleanings/:id              akzeptieren (mit Punkten) | ablehnen
  *   GET   /api/admin/toilets                    inkl. inaktiver, mit QR-URL
  *   POST  /api/admin/toilets                    anlegen
@@ -21,7 +22,7 @@
 import { renderSVG } from 'uqr';
 import { z } from 'zod';
 import type { AdminReport, AdminQueue, AdminQueueCleaning, AdminQueuePhoto, AdminQueueReport, AdminStats, AdminToilet, AdminUser, AiVerdict } from '../../shared/api';
-import { PHOTO_REQUIRED_KINDS, REPORT_KIND_LABELS, type ReportKind } from '../../shared/rules';
+import { LIMITS, PHOTO_REQUIRED_KINDS, REPORT_KIND_LABELS, REPORT_KINDS, type ReportKind } from '../../shared/rules';
 import { randomHex } from '../lib/crypto';
 import { HttpError, json, readJson } from '../lib/http';
 import { daysAgo, nowIso, startOfBerlinDay } from '../lib/time';
@@ -220,6 +221,30 @@ async function reports(ctx: AuthedCtx): Promise<Response> {
 
 const StatusBody = z.object({ status: z.enum(STATUSES) });
 
+const ReportEdit = z.object({
+  kind: z.enum(REPORT_KINDS).optional(),
+  note: z.string().trim().max(LIMITS.noteMaxLength).nullable().optional(),
+});
+
+async function editReport(ctx: AuthedCtx): Promise<Response> {
+  const body = await readJson(ctx.request, ReportEdit);
+  const id = Number(ctx.params.id);
+  const sets: string[] = [];
+  const binds: unknown[] = [];
+  if (body.kind) {
+    sets.push('kind = ?');
+    binds.push(body.kind);
+  }
+  if (body.note !== undefined) {
+    sets.push('note = ?');
+    binds.push(body.note || null);
+  }
+  if (sets.length === 0) return json({ ok: true });
+  const res = await ctx.env.DB.prepare(`UPDATE reports SET ${sets.join(', ')} WHERE id = ?`).bind(...binds, id).run();
+  if ((res.meta.changes ?? 0) === 0) throw new HttpError(404, 'not_found');
+  return json({ ok: true });
+}
+
 async function reportStatus(ctx: AuthedCtx): Promise<Response> {
   const body = await readJson(ctx.request, StatusBody);
   const ok = await setReportStatus(ctx.env, Number(ctx.params.id), body.status);
@@ -411,6 +436,7 @@ export function registerAdminRoutes(r: Router): void {
   r.get('/api/admin/reports', 'admin', reports);
   r.post('/api/admin/reports/:id', 'admin', reviewReport);
   r.post('/api/admin/reports/:id/status', 'admin', reportStatus);
+  r.patch('/api/admin/reports/:id', 'admin', editReport);
   r.post('/api/admin/cleanings/:id', 'admin', reviewCleaning);
   r.get('/api/admin/toilets', 'admin', toilets);
   r.post('/api/admin/toilets', 'admin', createToilet);
