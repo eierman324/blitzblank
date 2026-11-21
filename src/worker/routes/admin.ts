@@ -3,7 +3,7 @@
  *
  *   GET   /api/admin/stats
  *   GET   /api/admin/queue                      ungeprüfte Meldungen und Reinigungen
- *   GET   /api/admin/reports?status=             Meldungen nach Status (pruefung|offen|erledigt|abgelehnt|alle)
+ *   GET   /api/admin/reports?status=             Meldungen nach Status (foto|pruefung|offen|erledigt|abgelehnt|alle)
  *   POST  /api/admin/reports/:id                akzeptieren | ablehnen | erledigt
  *   POST  /api/admin/reports/:id/status         Status direkt setzen
  *   POST  /api/admin/cleanings/:id              akzeptieren (mit Punkten) | ablehnen
@@ -179,7 +179,10 @@ const STATUSES = ['pruefung', 'offen', 'erledigt', 'abgelehnt'] as const;
 
 async function reports(ctx: AuthedCtx): Promise<Response> {
   const raw = ctx.url.searchParams.get('status') ?? 'pruefung';
-  const status = (STATUSES as readonly string[]).includes(raw) ? raw : null;
+  // „foto“: unbestätigt, Foto wartet auf Freigabe (für andere unsichtbar); „pruefung“: nur sichtbare unbestätigte
+  const photoWaiting = raw === 'foto';
+  const status = photoWaiting ? 'pruefung' : (STATUSES as readonly string[]).includes(raw) ? raw : null;
+  const live = status === 'pruefung' ? (photoWaiting ? 0 : 1) : null;
   const rows = await ctx.env.DB.prepare(
     `SELECT r.id, t.name AS toilet, r.kind, r.note, r.status, r.points, r.photo_id, p.approved_at, p.deleted_at AS photo_deleted,
             r.ai_verdict, r.created_at, r.resolved_at, u.nickname,
@@ -187,10 +190,10 @@ async function reports(ctx: AuthedCtx): Promise<Response> {
             (SELECT COUNT(*) FROM report_confirmations c WHERE c.report_id = r.id AND c.vote = -1) AS no
      FROM reports r JOIN toilets t ON t.id = r.toilet_id
      LEFT JOIN photos p ON p.id = r.photo_id LEFT JOIN users u ON u.id = r.user_id
-     WHERE (?1 IS NULL OR r.status = ?1)
+     WHERE (?1 IS NULL OR r.status = ?1) AND (?2 IS NULL OR ${LIVE_REPORT_SQL('r')} = ?2)
      ORDER BY r.created_at DESC LIMIT 100`,
   )
-    .bind(status)
+    .bind(status, live)
     .all<{
       id: number; toilet: string; kind: ReportKind; note: string | null; status: AdminReport['status']; points: number; photo_id: string | null;
       approved_at: string | null; photo_deleted: string | null; ai_verdict: string | null; created_at: string; resolved_at: string | null;
