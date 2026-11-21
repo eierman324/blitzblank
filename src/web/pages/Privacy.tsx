@@ -48,8 +48,8 @@ export function PrivacyPage() {
           <em>Dauer:</em> bis du dein Konto löschst; Meldungen bleiben danach ohne Bezug zu dir erhalten.
         </li>
         <li>
-          <strong>Fotos:</strong> werden auf deinem Gerät verkleinert, dabei werden Ortsdaten und Geräteinformationen entfernt. Sie sind nur für angemeldete Nutzer
-          sichtbar.
+          <strong>Fotos:</strong> werden auf deinem Gerät verkleinert, dabei werden Ortsdaten und Geräteinformationen entfernt. Andere angemeldete Nutzer
+          sehen sie erst, nachdem sie geprüft und freigegeben wurden; vorher nur du und die Admins.
           <br />
           <em>Zweck:</em> Meldungen nachvollziehbar machen. <em>Grundlage:</em> Art. 6 Abs. 1 lit. f DSGVO. <em>Dauer:</em> automatisch gelöscht nach 30 Tagen
           (bei noch ungeprüften Meldungen, sobald entschieden ist); Fotos mit erkennbaren Personen sofort.

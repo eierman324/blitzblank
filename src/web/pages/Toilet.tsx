@@ -111,10 +111,15 @@ export function ToiletPage({ slug }: { slug: string }) {
         ) : (
           <ul class="reports">
             {openReports.map((r) => (
-              <ReportItem key={r.id} report={r} loggedIn={Boolean(me)} onDone={afterAction} />
+              <ReportItem key={r.id} report={r} loggedIn={Boolean(me)} qrKey={qrKey} onDone={afterAction} />
             ))}
           </ul>
         )}
+        {!qrKey && openReports.some((r) => r.status === 'pruefung' && !r.mine) ? (
+          <p class="hint-line">
+            <IconQr size={18} /> Ob eine unbestätigte Meldung stimmt, kannst du vor Ort sagen: QR-Code innen an der Tür scannen.
+          </p>
+        ) : null}
         {me === null && openReports.length > 0 ? <p class="muted">Fotos und Notizen siehst du, wenn du angemeldet bist.</p> : null}
       </section>
 
@@ -168,6 +173,8 @@ export function ToiletPage({ slug }: { slug: string }) {
                   <a href={e.photoUrl} target="_blank" rel="noopener" class="history__photo">
                     Foto
                   </a>
+                ) : e.photoPending ? (
+                  <span class="muted"> (Foto wird geprüft)</span>
                 ) : null}
               </li>
             ))}
@@ -323,20 +330,21 @@ function StatusSwitch({ toilet, loggedIn, viaQr, onDone }: { toilet: ToiletDetai
   );
 }
 
-function ReportItem({ report, loggedIn, onDone }: { report: ReportView; loggedIn: boolean; onDone: () => void }) {
+function ReportItem({ report, loggedIn, qrKey, onDone }: { report: ReportView; loggedIn: boolean; qrKey: string | null; onDone: () => void }) {
   const dialog = useDialog();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'stimmt' | 'stimmt_nicht' | 'erledigt' | null>(null);
+  const unconfirmed = report.status === 'pruefung';
 
-  async function confirmReport() {
-    setBusy(true);
+  async function vote(v: 'stimmt' | 'stimmt_nicht') {
+    setBusy(v);
     try {
-      const r = await api.confirmReport(report.id);
+      const r = await api.voteReport(report.id, { vote: v, key: qrKey ?? undefined });
       onDone();
-      dialog.toast(r.points > 0 ? `Danke fürs Bestätigen! +${r.points} ${r.points === 1 ? 'Punkt' : 'Punkte'}` : 'Danke fürs Bestätigen!');
+      dialog.toast(r.points > 0 ? `${r.message} +${r.points} ${r.points === 1 ? 'Punkt' : 'Punkte'}` : r.message);
     } catch (e) {
       await dialog.error(e);
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
@@ -347,7 +355,7 @@ function ReportItem({ report, loggedIn, onDone }: { report: ReportView; loggedIn
       confirmLabel: 'Ist erledigt',
     });
     if (!ok) return;
-    setBusy(true);
+    setBusy('erledigt');
     try {
       await api.withdrawReport(report.id);
       onDone();
@@ -355,9 +363,14 @@ function ReportItem({ report, loggedIn, onDone }: { report: ReportView; loggedIn
     } catch (e) {
       await dialog.error(e);
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
+
+  const voteText =
+    report.votes.yes + report.votes.no === 0
+      ? 'Noch niemand vor Ort hat abgestimmt'
+      : `Vor Ort: ${report.votes.yes}× stimmt${report.votes.no ? `, ${report.votes.no}× stimmt nicht` : ''}`;
 
   return (
     <li class={`report report--${report.status}`}>
@@ -365,27 +378,43 @@ function ReportItem({ report, loggedIn, onDone }: { report: ReportView; loggedIn
         <a href={report.photoUrl} target="_blank" rel="noopener" class="report__photo">
           <img src={report.photoUrl} alt={`Foto: ${REPORT_KIND_LABELS[report.kind]}`} loading="lazy" />
         </a>
+      ) : report.photoPending ? (
+        <span class="report__photo report__photo--pending">Foto wird geprüft</span>
       ) : null}
       <div class="report__body">
         <p>
           <span class="report__kind">{REPORT_KIND_LABELS[report.kind]}</span> <span class="muted">{relativeTime(report.createdAt)}</span>
-          {report.status === 'pruefung' ? <span class="tag tag--hinweis">wird geprüft</span> : null}
+          {unconfirmed ? <span class="tag tag--hinweis">unbestätigt</span> : null}
+          {report.photoUrl && report.photoPending ? <span class="tag tag--leit">Foto nur für dich sichtbar</span> : null}
         </p>
         {report.note ? <p class="report__note">„{report.note}“</p> : null}
-        <p class="muted">
-          {report.confirmations === 0 ? 'Noch nicht bestätigt' : `${report.confirmations}× bestätigt`}
-          {report.mine ? ', deine Meldung' : ''}
-        </p>
+        {unconfirmed ? (
+          <p class="muted">
+            {voteText}
+            {report.mine ? ', deine Meldung' : ''}
+          </p>
+        ) : report.mine ? (
+          <p class="muted">Deine Meldung</p>
+        ) : null}
         {loggedIn ? (
           <div class="row">
-            {!report.mine && !report.confirmedByMe ? (
-              <Button variant="secondary" busy={busy} onClick={() => void confirmReport()}>
-                Stimmt, sehe ich auch (+{POINTS.confirm})
-              </Button>
+            {unconfirmed && !report.mine && report.myVote === null && qrKey ? (
+              <>
+                <Button variant="secondary" busy={busy === 'stimmt'} disabled={busy !== null} onClick={() => void vote('stimmt')}>
+                  Stimmt (+{POINTS.confirm})
+                </Button>
+                <Button variant="quiet" busy={busy === 'stimmt_nicht'} disabled={busy !== null} onClick={() => void vote('stimmt_nicht')}>
+                  Stimmt nicht
+                </Button>
+              </>
             ) : null}
-            {report.confirmedByMe ? <span class="tag tag--frei">Von dir bestätigt</span> : null}
+            {report.myVote ? (
+              <span class={`tag ${report.myVote === 'stimmt' ? 'tag--frei' : 'tag--besetzt'}`}>
+                Du: {report.myVote === 'stimmt' ? 'stimmt' : 'stimmt nicht'}
+              </span>
+            ) : null}
             {report.mine ? (
-              <Button variant="quiet" busy={busy} onClick={() => void withdraw()}>
+              <Button variant="quiet" busy={busy === 'erledigt'} disabled={busy !== null} onClick={() => void withdraw()}>
                 Ist erledigt
               </Button>
             ) : null}

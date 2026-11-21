@@ -13,17 +13,18 @@
  *   GET   /api/admin/users?q=                   Nutzer suchen
  *   PATCH /api/admin/users/:id                  sperren, Rolle, Spitzname zurücksetzen
  *   POST  /api/admin/users/:id/points           Punktekorrektur
+ *   POST  /api/admin/photos/:id/freigeben       Foto für alle sichtbar machen
  *   DELETE /api/admin/photos/:id                Foto entfernen (Moderation)
  */
 import { renderSVG } from 'uqr';
 import { z } from 'zod';
-import type { AdminQueue, AdminQueueCleaning, AdminQueueReport, AdminStats, AdminToilet, AdminUser, AiVerdict } from '../../shared/api';
-import type { ReportKind } from '../../shared/rules';
+import type { AdminQueue, AdminQueueCleaning, AdminQueuePhoto, AdminQueueReport, AdminStats, AdminToilet, AdminUser, AiVerdict } from '../../shared/api';
+import { REPORT_KIND_LABELS, type ReportKind } from '../../shared/rules';
 import { randomHex } from '../lib/crypto';
 import { HttpError, json, readJson } from '../lib/http';
 import { daysAgo, nowIso, startOfBerlinDay } from '../lib/time';
 import type { AuthedCtx, Router } from '../router';
-import { deletePhoto, photoUrl } from '../services/photos';
+import { approvePhoto, deletePhoto, photoUrl } from '../services/photos';
 import { award } from '../services/points';
 import { getToilet, listToilets, stripRow } from '../services/toilets';
 import { acceptCleaning, acceptReport, rejectCleaning, rejectReport, resolveReport } from '../services/verification';
@@ -52,7 +53,10 @@ async function stats(ctx: AuthedCtx): Promise<Response> {
        (SELECT COUNT(*) FROM reports WHERE created_at >= ?1) AS reportsToday,
        (SELECT COUNT(*) FROM cleanings WHERE status = 'bestaetigt' AND created_at >= ?2) AS cleaningsWeek,
        (SELECT COUNT(*) FROM visits WHERE created_at >= ?1) AS visitsToday,
-       (SELECT COUNT(*) FROM reports WHERE status = 'pruefung') + (SELECT COUNT(*) FROM cleanings WHERE status = 'pruefung') AS queue`,
+       (SELECT COUNT(*) FROM reports WHERE status = 'pruefung') + (SELECT COUNT(*) FROM cleanings WHERE status = 'pruefung')
+         + (SELECT COUNT(*) FROM photos p WHERE p.approved_at IS NULL AND p.deleted_at IS NULL
+              AND (EXISTS (SELECT 1 FROM reports r WHERE r.photo_id = p.id AND r.status = 'offen')
+                   OR EXISTS (SELECT 1 FROM status_events e WHERE e.photo_id = p.id))) AS queue`,
   )
     .bind(today, daysAgo(7))
     .first<AdminStats>();
@@ -61,10 +65,11 @@ async function stats(ctx: AuthedCtx): Promise<Response> {
 
 async function queue(ctx: AuthedCtx): Promise<Response> {
   const { env } = ctx;
-  const [reports, cleanings] = await env.DB.batch([
+  const [reports, cleanings, photos] = await env.DB.batch([
     env.DB.prepare(
-      `SELECT r.id, t.name AS toilet, r.kind, r.note, r.photo_id, p.deleted_at AS photo_deleted, r.ai_verdict, r.created_at, u.nickname,
-              (SELECT COUNT(*) FROM report_confirmations c WHERE c.report_id = r.id) AS confirmations
+      `SELECT r.id, t.name AS toilet, r.kind, r.note, r.photo_id, p.deleted_at AS photo_deleted, p.approved_at AS photo_approved, r.ai_verdict, r.created_at, u.nickname,
+              (SELECT COUNT(*) FROM report_confirmations c WHERE c.report_id = r.id AND c.vote = 1) AS yes,
+              (SELECT COUNT(*) FROM report_confirmations c WHERE c.report_id = r.id AND c.vote = -1) AS no
        FROM reports r JOIN toilets t ON t.id = r.toilet_id
        LEFT JOIN photos p ON p.id = r.photo_id LEFT JOIN users u ON u.id = r.user_id
        WHERE r.status = 'pruefung' ORDER BY r.created_at ASC LIMIT 50`,
@@ -77,9 +82,24 @@ async function queue(ctx: AuthedCtx): Promise<Response> {
        LEFT JOIN users u ON u.id = c.user_id
        WHERE c.status = 'pruefung' ORDER BY c.created_at ASC LIMIT 50`,
     ),
+    // Fotos, die noch niemand freigegeben hat, deren Meldung aber schon entschieden ist, und Fotos von Schließungen
+    env.DB.prepare(
+      `SELECT p.id, p.created_at, u.nickname, t.name AS toilet, r.kind, r.note AS report_note, e.note AS event_note, e.id AS event_id
+       FROM photos p
+       LEFT JOIN reports r ON r.photo_id = p.id AND r.status = 'offen'
+       LEFT JOIN status_events e ON e.photo_id = p.id
+       JOIN toilets t ON t.id = COALESCE(r.toilet_id, e.toilet_id)
+       LEFT JOIN users u ON u.id = p.user_id
+       WHERE p.approved_at IS NULL AND p.deleted_at IS NULL AND (r.id IS NOT NULL OR e.id IS NOT NULL)
+       ORDER BY p.created_at ASC LIMIT 50`,
+    ),
   ]);
 
-  type R = { id: number; toilet: string; kind: ReportKind; note: string | null; photo_id: string | null; photo_deleted: string | null; ai_verdict: string | null; created_at: string; nickname: string | null; confirmations: number };
+  type R = {
+    id: number; toilet: string; kind: ReportKind; note: string | null; photo_id: string | null; photo_deleted: string | null; photo_approved: string | null;
+    ai_verdict: string | null; created_at: string; nickname: string | null; yes: number; no: number;
+  };
+  type P = { id: string; created_at: string; nickname: string | null; toilet: string; kind: ReportKind | null; report_note: string | null; event_note: string | null; event_id: number | null };
   type C = { id: number; toilet: string; note: string | null; ai_verdict: string | null; created_at: string; nickname: string | null; before_photo_id: string; before_deleted: string | null; after_photo_id: string; after_deleted: string | null };
 
   const body: AdminQueue = {
@@ -90,8 +110,9 @@ async function queue(ctx: AuthedCtx): Promise<Response> {
         kind: r.kind,
         note: r.note,
         photoUrl: photoUrl(r.photo_id, r.photo_deleted),
+        photoApproved: r.photo_approved !== null,
         ai: parseVerdict(r.ai_verdict),
-        confirmations: r.confirmations,
+        votes: { yes: r.yes, no: r.no },
         by: r.nickname,
         createdAt: r.created_at,
       }),
@@ -111,6 +132,17 @@ async function queue(ctx: AuthedCtx): Promise<Response> {
         createdAt: c.created_at,
       };
     }),
+    photos: (photos!.results as P[]).map(
+      (p): AdminQueuePhoto => ({
+        id: p.id,
+        url: photoUrl(p.id)!,
+        toilet: p.toilet,
+        context: p.event_id ? 'Foto zur Schließung' : `Foto zur bestätigten Meldung „${p.kind ? REPORT_KIND_LABELS[p.kind] : ''}“`,
+        note: p.event_id ? p.event_note : p.report_note,
+        by: p.nickname,
+        createdAt: p.created_at,
+      }),
+    ),
   };
   return json(body);
 }
@@ -122,7 +154,12 @@ async function reviewReport(ctx: AuthedCtx): Promise<Response> {
   const id = Number(ctx.params.id);
   const exists = await ctx.env.DB.prepare('SELECT 1 FROM reports WHERE id = ?').bind(id).first();
   if (!exists) throw new HttpError(404, 'not_found');
-  if (body.action === 'akzeptieren') await acceptReport(ctx.env, id);
+  if (body.action === 'akzeptieren') {
+    // Admin hat Meldung und Foto gesehen: beides freigeben
+    const r = await ctx.env.DB.prepare('SELECT photo_id FROM reports WHERE id = ?').bind(id).first<{ photo_id: string | null }>();
+    if (r?.photo_id) await approvePhoto(ctx.env, r.photo_id);
+    await acceptReport(ctx.env, id);
+  }
   else if (body.action === 'ablehnen') await rejectReport(ctx.env, id, { deletePhoto: body.deletePhoto });
   else await resolveReport(ctx.env, id);
   return json({ ok: true });
@@ -292,6 +329,11 @@ async function correctPoints(ctx: AuthedCtx): Promise<Response> {
   return users(ctx);
 }
 
+async function releasePhoto(ctx: AuthedCtx): Promise<Response> {
+  await approvePhoto(ctx.env, ctx.params.id!);
+  return json({ ok: true });
+}
+
 async function removePhoto(ctx: AuthedCtx): Promise<Response> {
   await deletePhoto(ctx.env, ctx.params.id!);
   return json({ ok: true });
@@ -310,5 +352,6 @@ export function registerAdminRoutes(r: Router): void {
   r.get('/api/admin/users', 'admin', users);
   r.patch('/api/admin/users/:id', 'admin', patchUser);
   r.post('/api/admin/users/:id/points', 'admin', correctPoints);
+  r.post('/api/admin/photos/:id/freigeben', 'admin', releasePhoto);
   r.delete('/api/admin/photos/:id', 'admin', removePhoto);
 }

@@ -85,7 +85,7 @@ export function TransparencyPage() {
       <p>
         {config?.aiEnabled
           ? 'Fotos von Meldungen werden automatisch von einer KI (Claude) geprüft. Sie bekommt nur das Foto und die Art der Meldung, nichts über dich. Ist sie unsicher, entscheiden Mitschüler oder ein Admin.'
-          : 'Im Moment nicht. Eine automatische Fotoprüfung per KI ist eingebaut, aber ausgeschaltet. Meldungen bestätigen Mitschüler oder ein Admin. Sollte sie eingeschaltet werden, steht das hier und auf der Datenschutzseite.'}
+          : 'Im Moment nicht. Eine automatische Fotoprüfung per KI ist eingebaut, aber ausgeschaltet. Fotos gibt ein Admin frei, ob eine Meldung stimmt, entscheiden Mitschüler vor Ort. Sollte sie eingeschaltet werden, steht das hier und auf der Datenschutzseite.'}
       </p>
 
       <h2>Geld</h2>

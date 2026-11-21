@@ -301,16 +301,19 @@ function groups(aiEnabled: boolean, cleaningEnabled: boolean): Group[] {
         {
           q: 'Was passiert nach dem Melden?',
           k: 'prüfung bestätigung',
-          a: aiEnabled ? (
-            <p>
-              Meldungen ohne Foto gelten sofort. Fotos prüft eine KI automatisch. Ist sie unsicher, wird die Meldung gültig, sobald {LIMITS.confirmationsToVerify}{' '}
-              Mitschüler sie bestätigen oder ein Admin sie freigibt. Dann bekommst du deine Punkte.
-            </p>
-          ) : (
-            <p>
-              Meldungen ohne Foto gelten sofort. Meldungen mit Foto werden gültig, sobald {LIMITS.confirmationsToVerify} Mitschüler sie bestätigen oder ein Admin
-              sie freigibt. Dann bekommst du deine Punkte.
-            </p>
+          a: (
+            <>
+              <p>
+                Deine Meldung ist sofort für alle sichtbar, aber als „unbestätigt“. Wer danach in die Toilette kommt und den QR-Code scannt, kann sagen „stimmt“
+                oder „stimmt nicht“. Bei {LIMITS.confirmationsToVerify}× „stimmt“ ist sie bestätigt und du bekommst deine Punkte, bei{' '}
+                {LIMITS.rejectionsToDismiss}× „stimmt nicht“ wird sie abgelehnt. Das gilt für Meldungen mit und ohne Foto.
+              </p>
+              <p>
+                {aiEnabled
+                  ? 'Hast du ein Foto gemacht, prüft es zuerst eine KI. Zeigt es das Problem eindeutig, ist die Meldung sofort bestätigt. Ist sie unsicher, schaut ein Admin auf das Foto.'
+                  : 'Hast du ein Foto gemacht, sieht es zuerst nur ein Admin. Die anderen sehen es erst, wenn er es freigegeben hat.'}
+              </p>
+            </>
           ),
         },
         {
@@ -318,7 +321,8 @@ function groups(aiEnabled: boolean, cleaningEnabled: boolean): Group[] {
           k: 'doppelt bestätigen',
           a: (
             <p>
-              Bestätige die bestehende Meldung auf der Seite der Toilette. Das hilft, sie schneller gültig zu machen, und bringt dir {POINTS.confirm} Punkt. Dieselbe
+              Sag bei der bestehenden Meldung „stimmt“, das geht nach dem Scannen des QR-Codes auf der Seite der Toilette. Das macht sie schneller gültig und
+              bringt dir {POINTS.confirm} Punkt. Wer beim Besuch „Dreckig“ wählt, bestätigt passende Meldungen automatisch mit. Dieselbe
               Art von Problem an derselben Toilette kann innerhalb von {LIMITS.duplicateWindowMinutes / 60} Stunden nicht doppelt gemeldet werden.
             </p>
           ),
@@ -404,7 +408,7 @@ function groups(aiEnabled: boolean, cleaningEnabled: boolean): Group[] {
             <ul>
               <li>Problem mit Foto melden: {POINTS.report}</li>
               <li>Problem ohne Foto melden: {POINTS.reportSimple}</li>
-              <li>Fremde Meldung bestätigen: {POINTS.confirm}</li>
+              <li>Fremde Meldung vor Ort bestätigen oder widersprechen: {POINTS.confirm}</li>
               <li>Geschlossene Toilette melden: {POINTS.closure}</li>
               <li>Wieder geöffnet melden: {POINTS.reopen}</li>
               <li>
@@ -421,7 +425,7 @@ function groups(aiEnabled: boolean, cleaningEnabled: boolean): Group[] {
               <p>Ja, pro Tag gibt es Punkte für höchstens:</p>
               <ul>
                 <li>{LIMITS.reportsPerDay} Meldungen</li>
-                <li>{LIMITS.confirmationsPerDay} Bestätigungen</li>
+                <li>{LIMITS.confirmationsPerDay} Abstimmungen zu fremden Meldungen</li>
                 <li>{LIMITS.statusChangesPerDay} Mal geschlossen oder wieder offen melden</li>
                 <li>{LIMITS.visitsPerDay} Besuche</li>
               </ul>
@@ -433,11 +437,11 @@ function groups(aiEnabled: boolean, cleaningEnabled: boolean): Group[] {
           q: 'Warum habe ich keine Punkte bekommen?',
           a: (
             <ul>
-              <li>Deine Meldung mit Foto wartet noch auf Bestätigung.</li>
+              <li>Deine Meldung ist noch unbestätigt: Es haben noch nicht genug Leute vor Ort „stimmt“ gesagt.</li>
               <li>Du hast das Tageslimit erreicht.</li>
               <li>Du hast deine eigene Meldung zurückgeschaltet (z. B. selbst geschlossen und selbst wieder geöffnet).</li>
               <li>Der Status der Toilette wurde gerade erst geändert (weniger als 30 Minuten), damit sich Hin- und Herschalten nicht lohnt.</li>
-              <li>Ein Admin hat die Meldung abgelehnt.</li>
+              <li>Die Meldung wurde abgelehnt, von einem Admin oder weil andere vor Ort „stimmt nicht“ gesagt haben.</li>
             </ul>
           ),
         },
@@ -507,8 +511,8 @@ function groups(aiEnabled: boolean, cleaningEnabled: boolean): Group[] {
           q: 'Wer sind die Admins?',
           a: (
             <p>
-              Im Moment nur der Betreiber, {OPERATOR.name}. Admins prüfen Meldungen mit Foto, löschen unpassende Fotos, setzen Spitznamen zurück und können Konten
-              sperren.
+              Im Moment nur der Betreiber, {OPERATOR.name}. Admins geben Fotos frei oder löschen sie, entscheiden über Meldungen, setzen Spitznamen zurück und
+              können Konten sperren.
             </p>
           ),
         },
@@ -523,7 +527,12 @@ function groups(aiEnabled: boolean, cleaningEnabled: boolean): Group[] {
         },
         {
           q: 'Wer sieht meine Fotos?',
-          a: <p>Nur angemeldete Nutzer. Ohne Anmeldung kommt niemand an die Fotos, auch keine Suchmaschinen.</p>,
+          a: (
+            <p>
+              Erst einmal nur du und die Admins. Für die anderen Angemeldeten wird ein Foto erst sichtbar, wenn es geprüft und freigegeben ist
+              {aiEnabled ? ' (von der KI oder einem Admin)' : ' (von einem Admin)'}. Ohne Anmeldung kommt niemand an die Fotos, auch keine Suchmaschinen.
+            </p>
+          ),
         },
         {
           q: 'Werden meine Fotos von einer KI angeschaut?',

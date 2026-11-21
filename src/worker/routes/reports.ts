@@ -1,21 +1,22 @@
 /**
  *   POST /api/reports                 Problem melden (nur per QR-Code in der Toilette; Foto je nach Art Pflicht, KI prüft)
- *   POST /api/reports/:id/confirm     fremde Meldung bestätigen
+ *   POST /api/reports/:id/vote        vor Ort (QR-Code) abstimmen: stimmt | stimmt nicht
  *   POST /api/reports/:id/withdraw    eigene Meldung als erledigt markieren
  */
 import { z } from 'zod';
 import type { ActionResult } from '../../shared/api';
 import { LIMITS, PHOTO_REQUIRED_KINDS, POINTS, REPORT_KINDS, reportPoints } from '../../shared/rules';
 import { aiEnabled, flag } from '../env';
+import { voteValue } from '../domain/review';
 import { decideReport } from '../domain/decisions';
 import { HttpError, json, readJson } from '../lib/http';
 import { minutesAgo } from '../lib/time';
 import type { AuthedCtx, Router } from '../router';
 import { judgeReport } from '../services/ai';
-import { claimPhoto } from '../services/photos';
+import { approvePhoto, claimPhoto } from '../services/photos';
 import { award, countToday } from '../services/points';
 import { getToilet } from '../services/toilets';
-import { acceptReport, rejectReport, resolveReport } from '../services/verification';
+import { acceptReport, rejectReport, resolveReport, settleVotes } from '../services/verification';
 
 const ReportBody = z.object({
   toilet: z.string().min(1),
@@ -48,36 +49,31 @@ async function create(ctx: AuthedCtx): Promise<Response> {
     .bind(toilet.id, user.id, body.kind, body.note || null, photo?.id ?? null)
     .first<{ id: number }>();
   const id = created!.id;
+  const pts = reportPoints(body.kind);
+  const waiting = `Danke! Deine Meldung ist für alle sichtbar, aber noch unbestätigt. Sobald ${LIMITS.confirmationsToVerify} andere vor Ort sie bestätigen, bekommst du ${pts} Punkte.`;
 
-  // Ohne Foto: sofort gültig (geringe Punkte, Tageslimit)
-  if (!photo) {
-    const points = await acceptReport(env, id);
-    return json({ id, status: 'offen', points, message: 'Danke für deine Meldung!' } satisfies ActionResult);
-  }
-
+  // Ohne Foto oder ohne KI: Mitschüler vor Ort bestätigen. Ein Foto sieht vorher nur ein Admin.
+  if (!photo) return json({ id, status: 'pruefung', points: 0, message: waiting } satisfies ActionResult);
   if (!aiEnabled(env)) {
-    return json({
-      id,
-      status: 'pruefung',
-      points: 0,
-      message: `Danke! Deine Meldung wird geprüft. Sobald sie bestätigt ist (von einem Admin oder zwei Mitschülern), bekommst du ${reportPoints(body.kind)} Punkte.`,
-    } satisfies ActionResult);
+    return json({ id, status: 'pruefung', points: 0, message: `${waiting} Dein Foto sehen die anderen erst, wenn ein Admin es freigegeben hat.` } satisfies ActionResult);
   }
 
   const verdict = await judgeReport(env, ctx.url.origin, photo, body.kind, body.note || null);
   if (!verdict) {
-    return json({ id, status: 'pruefung', points: 0, message: 'Danke! Die automatische Prüfung hat gerade nicht geklappt, ein Admin schaut sich deine Meldung an.' } satisfies ActionResult);
+    return json({ id, status: 'pruefung', points: 0, message: `${waiting} Die automatische Fotoprüfung hat gerade nicht geklappt, ein Admin schaut sich dein Foto an.` } satisfies ActionResult);
   }
 
   const outcome = decideReport(verdict);
   const stored = { ...verdict, decision: outcome.decision };
   if (outcome.decision === 'akzeptiert') {
+    // Ein geprüftes Foto, das das Problem zeigt, ist Beleg genug
+    await approvePhoto(env, photo.id);
     const points = await acceptReport(env, id, stored);
     return json({
       id,
       status: 'offen',
       points,
-      message: points > 0 ? 'Geprüft und bestätigt – danke!' : 'Geprüft und bestätigt! Dein Tageslimit für Meldepunkte ist allerdings erreicht.',
+      message: points > 0 ? 'Foto geprüft, Meldung bestätigt – danke!' : 'Foto geprüft, Meldung bestätigt! Dein Tageslimit für Meldepunkte ist allerdings erreicht.',
     } satisfies ActionResult);
   }
   if (outcome.decision === 'abgelehnt') {
@@ -85,31 +81,48 @@ async function create(ctx: AuthedCtx): Promise<Response> {
     return json({ id, status: 'abgelehnt', points: 0, message: `Nicht angenommen: ${verdict.reason}` } satisfies ActionResult);
   }
   await env.DB.prepare('UPDATE reports SET ai_verdict = ? WHERE id = ?').bind(JSON.stringify(stored), id).run();
-  return json({ id, status: 'pruefung', points: 0, message: `Danke! Die KI ist sich nicht sicher (${verdict.reason}). Ein Admin oder zwei Mitschüler können deine Meldung bestätigen.` } satisfies ActionResult);
+  return json({ id, status: 'pruefung', points: 0, message: `${waiting} Die KI ist sich bei deinem Foto nicht sicher (${verdict.reason}), deshalb schaut es sich ein Admin an.` } satisfies ActionResult);
 }
 
-async function confirm(ctx: AuthedCtx): Promise<Response> {
-  const { env, user } = ctx;
-  const id = Number(ctx.params.id);
-  const report = await env.DB.prepare('SELECT id, user_id, status FROM reports WHERE id = ?')
-    .bind(id)
-    .first<{ id: number; user_id: number | null; status: string }>();
-  if (!report) throw new HttpError(404, 'not_found');
-  if (report.user_id === user.id) throw new HttpError(409, 'own_report');
-  if (report.status !== 'pruefung' && report.status !== 'offen') throw new HttpError(409, 'report_closed');
+const VoteBody = z.object({
+  vote: z.enum(['stimmt', 'stimmt_nicht']),
+  /** Schlüssel aus dem QR-Code: abstimmen kann nur, wer vor Ort ist */
+  key: z.string().max(64).optional(),
+});
 
-  const inserted = await env.DB.prepare('INSERT OR IGNORE INTO report_confirmations (report_id, user_id) VALUES (?, ?)').bind(id, user.id).run();
+async function vote(ctx: AuthedCtx): Promise<Response> {
+  const { env, user } = ctx;
+  const body = await readJson(ctx.request, VoteBody);
+  const id = Number(ctx.params.id);
+  const report = await env.DB.prepare(
+    'SELECT r.id, r.user_id, r.status, t.qr_key FROM reports r JOIN toilets t ON t.id = r.toilet_id WHERE r.id = ?',
+  )
+    .bind(id)
+    .first<{ id: number; user_id: number | null; status: string; qr_key: string }>();
+  if (!report) throw new HttpError(404, 'not_found');
+  if (flag(env.REQUIRE_QR) && body.key !== report.qr_key) throw new HttpError(403, 'qr_required');
+  if (report.user_id === user.id) throw new HttpError(409, 'own_report');
+  if (report.status !== 'pruefung') throw new HttpError(409, 'report_closed');
+
+  const inserted = await env.DB.prepare('INSERT OR IGNORE INTO report_confirmations (report_id, user_id, vote) VALUES (?, ?, ?)')
+    .bind(id, user.id, voteValue(body.vote))
+    .run();
   if ((inserted.meta.changes ?? 0) === 0) throw new HttpError(409, 'already_confirmed');
 
   const today = await countToday(env.DB, "SELECT COUNT(*) AS n FROM points WHERE user_id = ? AND reason = 'bestaetigung' AND created_at >= ?", user.id);
   const points = today < LIMITS.confirmationsPerDay ? POINTS.confirm : 0;
   if (points) await award(env.DB, user.id, points, 'bestaetigung', 'report', id);
 
-  if (report.status === 'pruefung') {
-    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM report_confirmations WHERE report_id = ?').bind(id).first<{ n: number }>();
-    if ((n?.n ?? 0) >= LIMITS.confirmationsToVerify) await acceptReport(env, id);
-  }
-  return json({ status: 'bestaetigt', points, message: 'Danke fürs Bestätigen!' } satisfies ActionResult);
+  const outcome = await settleVotes(env, id);
+  const message =
+    outcome === 'bestaetigt'
+      ? 'Danke! Damit ist die Meldung bestätigt.'
+      : outcome === 'abgelehnt'
+        ? 'Danke! Damit ist die Meldung abgelehnt.'
+        : body.vote === 'stimmt'
+          ? 'Danke fürs Bestätigen!'
+          : 'Danke! Wir haben vermerkt, dass es nicht stimmt.';
+  return json({ status: 'bestaetigt', points, message } satisfies ActionResult);
 }
 
 async function withdraw(ctx: AuthedCtx): Promise<Response> {
@@ -125,6 +138,6 @@ async function withdraw(ctx: AuthedCtx): Promise<Response> {
 
 export function registerReportRoutes(r: Router): void {
   r.post('/api/reports', 'user', create);
-  r.post('/api/reports/:id/confirm', 'user', confirm);
+  r.post('/api/reports/:id/vote', 'user', vote);
   r.post('/api/reports/:id/withdraw', 'user', withdraw);
 }

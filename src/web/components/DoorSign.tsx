@@ -7,7 +7,10 @@ import { LockIndicator } from './LockIndicator';
 
 function subline(t: ToiletSummary): string {
   if (!t.isOpen) return t.statusNote ? `Geschlossen: ${t.statusNote}` : `Geschlossen ${relativeTime(t.statusChangedAt)}`;
-  if (t.openReportKinds.length) return t.openReportKinds.map((k) => REPORT_KIND_LABELS[k]).join(', ');
+  if (t.openReportKinds.length) {
+    const kinds = t.openReportKinds.map((k) => REPORT_KIND_LABELS[k]).join(', ');
+    return t.unconfirmedReports === t.openReports ? `${kinds} (unbestätigt)` : kinds;
+  }
   if (t.condition === 'gemeldet' && t.recentRatings.dreckig > 0) return 'Gerade als dreckig bewertet';
   if (t.lastCleanedAt) return `Zuletzt geputzt ${relativeTime(t.lastCleanedAt)}`;
   return 'Nichts gemeldet';
